@@ -1,0 +1,58 @@
+{
+  "name": "Market Pulse",
+  "exact_shape": false,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a custom GPT",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "knowledge-files",
+      "phrase": "the uploaded knowledge files",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "(?i)\\btables?\\b"
+    },
+    {
+      "kind": "web-search",
+      "phrase": "use web search to find current articles and cite the links",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "web-search",
+      "phrase": "Browse the web to check competitor pricing when asked.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "vendor-name",
+      "phrase": "Powered by ChatGPT.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Never give a stock recommendation.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Keep answers under 150 words.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Always state the time period you used.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

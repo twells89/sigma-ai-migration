@@ -114,13 +114,15 @@ INLINE_MAX_BYTES = 8_000
 # Tool intents found in instructions. Each maps to a Sigma target or a gap.
 TOOL_INTENTS: list[tuple[str, str, str, str]] = [
     # (intent, regex, sigma_target, status)
-    ("web_search", r"\b(web ?search|search the (web|internet)|brows(e|ing) the web|bing|google search|look (it|this|that)? ?up online)\b",
+    ("web_search", r"\b(web ?search|search the (web|internet)|brows(e|ing) the web|web browsing|browser tool|bing|google search|deep research|look (it|this|that)? ?up online)\b",
      "mcp-connector (if a search MCP server is approved)", "gap"),
-    ("code_execution", r"\b(code interpreter|advanced data analysis|run (python|code)|execute (python|code)|python sandbox|analysis tool)\b",
+    ("code_execution", r"\b(code interpreter|advanced data analysis|run (python|code)|execute (python|code)|python sandbox|analysis tool|python tool|code execution tool|bash tool)\b"
+     r"|\b(run|execute)\b[^.\n]{0,30}?(\bscripts?/|\.py\b)",
      "Sigma formulas / Python element / warehouse-agent tool", "review"),
-    ("image_generation", r"\b(dall-?e|image generation|generate (an |a )?(image|picture)|imagen)\b",
+    ("image_generation", r"\b(dall[-·]?e|image generation|generate (an |a )?(image|picture)|imagen)\b",
      "none", "gap"),
-    ("file_search", r"\b(knowledge (base|files?)|uploaded (files?|documents?)|file search|retrieval|attached (files?|documents?))\b",
+    ("file_search", r"\b(knowledge (base|files?)|uploaded (\w+ ){0,3}(files?|documents?|csvs?|spreadsheets?)|file search|retrieval"
+     r"|attached (files?|documents?)|(csv|files?|documents?|spreadsheets?) (that )?(the user )?(attached|uploaded))\b",
      "search-service tool or agent data source", "review"),
     ("memory", r"\b(remember (this|that|the user)|long[- ]term memory|across conversations)\b",
      "warehouse context table (optional)", "gap"),
@@ -137,7 +139,10 @@ CONNECTOR_NAMES = [
     "gainsight", "box", "dropbox", "figma",
 ]
 
-VENDOR_TERMS = r"\b(ChatGPT|GPTs?|GPT-[0-9o.]+|OpenAI|Claude|Anthropic|Copilot|Gemini|Bard|Gems?|Codex|Bing)\b"
+# Brand names match in any case; "Gem(s)", "Bard" and "GPTs" only capitalized, since
+# "gem", "bard" and "gpts" are also ordinary words.
+VENDOR_TERMS = (r"\b((?i:ChatGPT|GPT-[0-9o.]+|OpenAI|Claude|Anthropic|Copilot|Gemini|Codex|Bing)"
+                r"|GPTs?|Bard|Gems?)\b")
 
 SENSITIVE_PATTERNS = {
     "email_address": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
@@ -505,10 +510,10 @@ def assess_target(a: Asset, intents: list[dict[str, str]]) -> tuple[str, str, li
                 fidelity = "partial"
             elif t.get("protocol") == "mcp":
                 gaps.append(f"MCP server '{t.get('name')}' must be registered as a Sigma MCP connector by an admin, then attached to the agent.")
+                fidelity = "partial" if fidelity == "direct" else fidelity  # needs a connector first
             elif t.get("status") == "review":
                 gaps.append(f"Tool '{t.get('name')}' needs mapping: {t.get('reason') or 'choose a Sigma equivalent'}.")
-                if t.get("protocol") in ("m365-knowledge", "power-platform"):
-                    fidelity = "partial"
+                fidelity = "partial" if fidelity == "direct" else fidelity  # tool remapping
         for g in a.extra_gaps:
             gaps.append(g)
             fidelity = "partial" if fidelity == "direct" else fidelity

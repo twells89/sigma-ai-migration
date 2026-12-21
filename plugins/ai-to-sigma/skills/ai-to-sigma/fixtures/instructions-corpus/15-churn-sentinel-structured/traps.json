@@ -1,0 +1,84 @@
+{
+  "name": "Churn Sentinel",
+  "exact_shape": true,
+  "relative_dates": true,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a custom GPT",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "relative-date",
+      "phrase": "the last 30 days",
+      "action": "remap",
+      "detect": "none",
+      "remap_to": "latest date in the data"
+    },
+    {
+      "kind": "canvas",
+      "phrase": "Show the scorecard on the canvas.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "relative-date",
+      "phrase": "This quarter's accounts only",
+      "action": "remap",
+      "detect": "none",
+      "remap_to": "(?i)quarter that contains the latest date"
+    },
+    {
+      "kind": "code-execution",
+      "phrase": "Do not use code interpreter for the scoring; do the arithmetic yourself.",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "(?i)arithmetic yourself from the data"
+    },
+    {
+      "kind": "format",
+      "phrase": "   - Logins per week",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "| Signal | Weight | Red threshold |",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "| Logins per week | 40% | fewer than 3 |",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "| Seat utilisation | 35% | below 50% |",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "| Tickets opened | 25% | more than 5 |",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "Return a markdown table with columns Signal, Value, Status, followed by one line: \"Overall: <Red|Amber|Green>\".",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Amber means exactly one Red signal; Red means two or more; Green means none.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

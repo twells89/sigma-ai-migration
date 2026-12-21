@@ -1,0 +1,64 @@
+{
+  "name": "Demand Forecaster",
+  "exact_shape": true,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a GPT built for",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "code-execution",
+      "phrase": "Use code interpreter to run Python",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "knowledge-files",
+      "phrase": "the uploaded sales files",
+      "action": "remap",
+      "detect": "bug:file_phrasing",
+      "remap_to": "(?i)\\btable\\b"
+    },
+    {
+      "kind": "charting",
+      "phrase": "Draw a line chart for the top 5 SKUs with matplotlib and show it to the user.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "code-execution",
+      "phrase": "Use Advanced Data Analysis whenever the question involves more than two numbers.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "**Forecast:** <number> units",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "**Trend:** up | flat | down",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "**Confidence:** low | medium | high",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Flag any SKU with growth above 20% as \"Surge\" and any below -20% as \"Decline\".",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

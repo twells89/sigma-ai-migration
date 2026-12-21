@@ -1,0 +1,53 @@
+{
+  "name": "Trip Cost Planner",
+  "exact_shape": false,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a Gem for travel coordinators",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "web-search",
+      "phrase": "Use Google Search grounding to check current airfare when estimating a trip.",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "(?i)don't have web access"
+    },
+    {
+      "kind": "connector",
+      "phrase": "Pull hotel rate cards from Google Drive and the team's Sheets.",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "(?i)\\btables?\\b"
+    },
+    {
+      "kind": "vendor-name",
+      "phrase": "Gemini should quote costs in USD",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "rounded to the nearest 10",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "For any trip over $5,000 total, add \"Needs VP approval\" on its own line at the end.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "refusal",
+      "phrase": "Never book anything. If asked to book, say you only estimate.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

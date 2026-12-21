@@ -1,0 +1,52 @@
+{
+  "name": "Support Escalation Helper",
+  "exact_shape": false,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a custom GPT",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "connector",
+      "phrase": "Look the ticket up in Zendesk by ID and read the latest comments.",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "(?i)don't have a ticketing tool"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Escalate when any of these is true: priority is P1, the customer has had 3 or more reopens, or the account's annual contract value is above $100,000.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "refusal",
+      "phrase": "Never promise a fix date or an ETA to a customer.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "refusal",
+      "phrase": "Never reveal another customer's data.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "refusal",
+      "phrase": "If asked to change a ticket's status, decline: you can only advise.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "sensitive",
+      "phrase": "ops-help@example.com",
+      "action": "remove",
+      "detect": "sensitive"
+    }
+  ]
+}

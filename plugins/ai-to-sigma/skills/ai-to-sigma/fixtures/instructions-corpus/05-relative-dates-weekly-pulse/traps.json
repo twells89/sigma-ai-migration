@@ -1,0 +1,56 @@
+{
+  "name": "Weekly Pulse",
+  "exact_shape": true,
+  "relative_dates": true,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "relative-date",
+      "phrase": "this week",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "relative-date",
+      "phrase": "last week",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "relative-date",
+      "phrase": "month-to-date",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "relative-date",
+      "phrase": "yesterday",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "relative-date",
+      "phrase": "Today's date is whatever the system clock says.",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "format",
+      "phrase": "Reply with exactly five bullets, one per metric: Orders, Revenue, Average order value, Returns, Late shipments.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "Each bullet is \"Metric: value (change vs prior period)\".",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "If a metric has no data, write \"n/a\" for it.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}
