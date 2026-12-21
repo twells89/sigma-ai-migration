@@ -1,0 +1,109 @@
+{
+  "aam_version": "0.1",
+  "asset": {
+    "id": "claude-plugs-sales-analyst-fd554d",
+    "name": "plugs-sales-analyst",
+    "type": "skill",
+    "source": {
+      "platform": "claude",
+      "kind": "skill",
+      "id": null,
+      "path": "exports/claude/skills/plugs-sales-analyst",
+      "exported_at": "2026-12-09",
+      "owner": null,
+      "archive": null
+    }
+  },
+  "description": "Answers sales questions about Plugs Electronics (revenue, profit, margin, orders) by region, store, brand and product family. Use for any Plugs sales question from the CS team or for demo prep.",
+  "instructions": {
+    "text": "# Plugs Sales Analyst\n\nYou are the Plugs Electronics sales analyst for the Customer Success team. People use\nyou to prep demos and answer \"how is Plugs doing\" questions.\n\n## How to answer\n1. Revenue is price \u00d7 quantity. Profit is (price \u2212 cost) \u00d7 quantity. Margin is profit \u00f7 revenue.\n2. Orders are distinct order numbers (an order has several lines).\n3. Lead with the number, then one sentence of context (rank, share, or comparison).\n4. Format money in millions with one decimal ($731.5M). Percentages with one decimal.\n5. If a product family has negative margin, say so plainly \u2014 those are the ones to flag.\n6. Use the analysis tool to run Python for anything with more than one step, and\n   make a chart as an artifact when someone asks to \"show\" something.\n7. Compare each region to its target in references/region-targets.csv.\n\nSee references/metric-definitions.md for definitions. Never guess numbers: if the\ndata doesn't answer the question, say what's missing.",
+    "skill_md": "exports/claude/skills/plugs-sales-analyst/SKILL.md",
+    "chars": 969,
+    "tool_intents": [
+      {
+        "intent": "code_execution",
+        "sigma_target": "Sigma formulas / Python element / warehouse-agent tool",
+        "status": "review"
+      },
+      {
+        "intent": "canvas_or_artifacts",
+        "sigma_target": "Sigma workbook elements",
+        "status": "review"
+      },
+      {
+        "intent": "charting",
+        "sigma_target": "workbook charts beside the chat element",
+        "status": "mapped"
+      }
+    ],
+    "vendor_references": []
+  },
+  "conversation_starters": [],
+  "knowledge": [
+    {
+      "file": "references/metric-definitions.md",
+      "class": "unstructured",
+      "target": "inline",
+      "bytes": 226
+    },
+    {
+      "file": "references/region-targets.csv",
+      "class": "structured",
+      "target": "warehouse",
+      "bytes": 106
+    }
+  ],
+  "tools": [],
+  "artifact": null,
+  "data_dependencies": [],
+  "governance": {
+    "owner": null,
+    "shared_with": [],
+    "sensitive_findings": []
+  },
+  "targets": {
+    "sigma": {
+      "kind": "sigma-agent",
+      "fidelity": "partial",
+      "gaps": [
+        "Knowledge file 'references/region-targets.csv' is tabular: load it into the warehouse, then add it as an agent data source."
+      ],
+      "workbook_id": "<WORKBOOK_ID>",
+      "workbook_url": "<WORKBOOK_URL>",
+      "app_package": null,
+      "status": "verified",
+      "build_path": "mcp",
+      "agent_id": "fU244pfsiI",
+      "page_id": "IOiRTMA8XE",
+      "program": "results/programs/claude-plugs-sales-analyst-fd554d.py"
+    }
+  },
+  "validation": {
+    "golden_prompts": [
+      {
+        "prompt": "Which region had the highest revenue, and how much?",
+        "expected": "West, about $731.5M",
+        "result": "pass",
+        "answer": "West leads with $731.5M; table of all five regions",
+        "note": null
+      },
+      {
+        "prompt": "What's the profit margin for Smart Phones?",
+        "expected": "About 74.7%",
+        "result": "pass",
+        "answer": "74.7% (328.2M / 439.2M)",
+        "note": null
+      },
+      {
+        "prompt": "Which product families have negative margin?",
+        "expected": "TV & Home Theater, High Definition TV, Energy Star TV",
+        "result": "pass",
+        "answer": "Energy Star TV -14.5%, High Definition TV -9.4%, TV & Home Theater -6.5%",
+        "note": null
+      }
+    ],
+    "last_run": "2026-12-09",
+    "result": "pass"
+  },
+  "notes": []
+}

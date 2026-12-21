@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "ai-to-sigma",
+  "displayName": "AI assistants → Sigma",
+  "version": "0.1.0",
+  "description": "Migrate AI-assistant assets into Sigma: Claude skills/plugins, ChatGPT custom GPTs and skills, Copilot agents and Gemini Gems/skills become Sigma workbook agents on warehouse data; chat-built dashboards become workbooks; chat-built apps become app packages. Writes a provider-neutral AI Asset Manifest per asset, plus a read-only estate assessment.",
+  "author": { "name": "Thomas Wells" },
+  "license": "MIT",
+  "keywords": ["chatgpt", "claude", "copilot", "gemini", "agents", "skills", "sigma", "migration"],
+  "skills": "./skills/"
+}

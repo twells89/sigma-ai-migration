@@ -1,0 +1,90 @@
+{
+  "aam_version": "0.1",
+  "asset": {
+    "id": "microsoft-copilot-plugs-brand-advisor-3fc641",
+    "name": "Plugs Brand Advisor",
+    "type": "agent",
+    "source": {
+      "platform": "microsoft-copilot",
+      "kind": "declarative-agent",
+      "id": null,
+      "path": "exports/copilot/plugs-brand-advisor/declarativeAgent.json",
+      "exported_at": "2026-12-09",
+      "owner": null,
+      "archive": null
+    }
+  },
+  "description": "Explains which brands drive Plugs Electronics revenue.",
+  "instructions": {
+    "text": "You advise on the Plugs Electronics brand mix. Answer which brands bring in the most revenue (price times quantity) and how brands compare. Use the brand strategy deck in SharePoint for positioning notes. Give revenue in millions with one decimal. Never recommend dropping a brand; suggest what to look at next instead.",
+    "skill_md": null,
+    "chars": 319,
+    "tool_intents": [
+      {
+        "intent": "connector:sharepoint",
+        "sigma_target": "mcp-connector (admin registers)",
+        "status": "review"
+      }
+    ],
+    "vendor_references": []
+  },
+  "conversation_starters": [
+    "Which brand brings in the most revenue?",
+    "How does Apple revenue compare to LG?"
+  ],
+  "knowledge": [],
+  "tools": [
+    {
+      "name": "OneDriveAndSharePoint",
+      "protocol": "m365-knowledge",
+      "status": "review",
+      "reason": "knowledge is a pointer to M365 content; route through an M365/SharePoint MCP connector",
+      "sigma_target": "MCP connector"
+    }
+  ],
+  "artifact": null,
+  "data_dependencies": [],
+  "governance": {
+    "owner": null,
+    "shared_with": [],
+    "sensitive_findings": []
+  },
+  "targets": {
+    "sigma": {
+      "kind": "sigma-agent",
+      "fidelity": "partial",
+      "gaps": [
+        "Tool 'OneDriveAndSharePoint' needs mapping: knowledge is a pointer to M365 content; route through an M365/SharePoint MCP connector."
+      ],
+      "workbook_id": "<WORKBOOK_ID>",
+      "workbook_url": "<WORKBOOK_URL>",
+      "app_package": null,
+      "status": "verified",
+      "build_path": "mcp",
+      "agent_id": "mvcRer9GKC",
+      "page_id": "KGY5xp6iH-",
+      "program": "results/programs/microsoft-copilot-plugs-brand-advisor-3fc641.py"
+    }
+  },
+  "validation": {
+    "golden_prompts": [
+      {
+        "prompt": "Which brand brings in the most revenue?",
+        "expected": "Samsung, about $468.4M",
+        "result": "pass",
+        "answer": "Samsung $468.4M with a top-10 table",
+        "note": null
+      },
+      {
+        "prompt": "How does Apple revenue compare to LG?",
+        "expected": "Apple about $258.5M vs LG about $140.6M; roughly 1.8x",
+        "result": "pass",
+        "answer": "Apple $258.5M vs LG $140.6M, ~1.8x",
+        "note": null
+      }
+    ],
+    "last_run": "2026-12-09",
+    "result": "pass"
+  },
+  "notes": []
+}

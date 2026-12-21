@@ -1,0 +1,943 @@
+"""AI Asset Manifest (AAM) — readers, classifiers and the canonical manifest.
+
+Standard library only. Reads assets exported from ChatGPT Enterprise, Claude,
+Microsoft Copilot and Google Gemini and normalizes each one into a
+provider-neutral manifest (see refs/manifest.md).
+
+Nothing here executes source code, calls a network, or writes to Sigma.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import zipfile
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+AAM_VERSION = "0.1"
+
+# --------------------------------------------------------------------------
+# Small helpers
+# --------------------------------------------------------------------------
+
+def slug(text: str, max_len: int = 48) -> str:
+    s = re.sub(r"[^a-zA-Z0-9]+", "-", (text or "asset").strip().lower()).strip("-")
+    return (s or "asset")[:max_len]
+
+
+def read_text(path: Path, limit: int = 2_000_000) -> str:
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read(limit)
+        return raw.decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
+    """Parse a SKILL.md-style YAML frontmatter block (flat keys + folded strings).
+
+    Good enough for the Agent Skills fields (name, description, license,
+    metadata keys). Unknown nested structures are kept as raw strings.
+    """
+    if not text.startswith("---"):
+        return {}, text
+    end = text.find("\n---", 3)
+    if end == -1:
+        return {}, text
+    block = text[3:end].strip("\n")
+    body = text[end + 4:].lstrip("\n")
+    meta: dict[str, Any] = {}
+    key = None
+    buf: list[str] = []
+
+    def flush():
+        if key is not None:
+            val = " ".join(x.strip() for x in buf if x.strip())
+            meta[key] = val.strip().strip('"').strip("'")
+
+    for line in block.splitlines():
+        m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", line)
+        if m and not line.startswith(" "):
+            flush()
+            key, rest = m.group(1), m.group(2)
+            buf = [] if rest in (">", ">-", "|", "|-", "") else [rest]
+        else:
+            buf.append(line)
+    flush()
+    return meta, body
+
+
+def load_yaml_loose(text: str) -> dict[str, Any]:
+    """Use PyYAML when present; otherwise pull top-level scalar/block keys."""
+    try:  # optional, never required
+        import yaml  # type: ignore
+        data = yaml.safe_load(text)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        pass
+    out: dict[str, Any] = {}
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^([A-Za-z0-9_]+):\s*(.*)$", lines[i])
+        if m:
+            k, rest = m.group(1), m.group(2)
+            if rest in ("|", "|-", ">", ">-"):
+                block = []
+                i += 1
+                while i < len(lines) and (lines[i].startswith(" ") or not lines[i].strip()):
+                    block.append(lines[i].strip())
+                    i += 1
+                out[k] = "\n".join(block).strip()
+                continue
+            out[k] = rest.strip().strip('"').strip("'")
+        i += 1
+    return out
+
+
+# --------------------------------------------------------------------------
+# Classifiers
+# --------------------------------------------------------------------------
+
+STRUCTURED_EXT = {".csv", ".tsv", ".xlsx", ".xls", ".xlsm", ".parquet", ".jsonl"}
+UNSTRUCTURED_EXT = {".pdf", ".docx", ".doc", ".txt", ".md", ".pptx", ".ppt", ".rtf", ".html", ".htm"}
+CODE_EXT = {".py", ".js", ".ts", ".sh", ".rb", ".sql", ".ps1"}
+INLINE_MAX_BYTES = 8_000
+
+# Tool intents found in instructions. Each maps to a Sigma target or a gap.
+TOOL_INTENTS: list[tuple[str, str, str, str]] = [
+    # (intent, regex, sigma_target, status)
+    ("web_search", r"\b(web ?search|search the (web|internet)|brows(e|ing) the web|bing|google search|look (it|this|that)? ?up online)\b",
+     "mcp-connector (if a search MCP server is approved)", "gap"),
+    ("code_execution", r"\b(code interpreter|advanced data analysis|run (python|code)|execute (python|code)|python sandbox|analysis tool)\b",
+     "Sigma formulas / Python element / warehouse-agent tool", "review"),
+    ("image_generation", r"\b(dall-?e|image generation|generate (an |a )?(image|picture)|imagen)\b",
+     "none", "gap"),
+    ("file_search", r"\b(knowledge (base|files?)|uploaded (files?|documents?)|file search|retrieval|attached (files?|documents?))\b",
+     "search-service tool or agent data source", "review"),
+    ("memory", r"\b(remember (this|that|the user)|long[- ]term memory|across conversations)\b",
+     "warehouse context table (optional)", "gap"),
+    ("canvas_or_artifacts", r"\b(canvas|artifacts?)\b",
+     "Sigma workbook elements", "review"),
+    ("charting", r"\b(chart|graph|plot|visuali[sz]e|dashboard)\b",
+     "workbook charts beside the chat element", "mapped"),
+]
+
+CONNECTOR_NAMES = [
+    "salesforce", "hubspot", "zendesk", "jira", "confluence", "slack", "gmail", "outlook",
+    "google drive", "sharepoint", "onedrive", "teams", "notion", "gong", "github", "gitlab",
+    "snowflake", "databricks", "bigquery", "servicenow", "workday", "netsuite", "asana", "linear",
+    "gainsight", "box", "dropbox", "figma",
+]
+
+VENDOR_TERMS = r"\b(ChatGPT|GPTs?|GPT-[0-9o.]+|OpenAI|Claude|Anthropic|Copilot|Gemini|Bard|Gems?|Codex|Bing)\b"
+
+SENSITIVE_PATTERNS = {
+    "email_address": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    "phone_number": r"(?<!\d)(\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?!\d)",
+    "us_ssn_like": r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)",
+    "openai_key_like": r"\bsk-[A-Za-z0-9_-]{20,}",
+    "aws_key_like": r"\bAKIA[0-9A-Z]{16}\b",
+    "slack_token_like": r"\bxox[abprs]-[A-Za-z0-9-]{10,}",
+    "github_token_like": r"\bgh[pousr]_[A-Za-z0-9]{30,}",
+    "inline_secret_assignment": r"(?i)\b(api[_-]?key|secret|password|bearer)\b\s*[:=]\s*['\"][^'\"]{8,}['\"]",
+}
+
+
+def scan_sensitive(text: str) -> list[dict[str, Any]]:
+    """Return counts per sensitive pattern. Never returns the matched values."""
+    findings = []
+    for kind, pat in SENSITIVE_PATTERNS.items():
+        n = len(re.findall(pat, text))
+        if n:
+            findings.append({"kind": kind, "count": n})
+    return findings
+
+
+def extract_tool_intents(text: str) -> list[dict[str, str]]:
+    out = []
+    low = text.lower()
+    for intent, pat, target, status in TOOL_INTENTS:
+        if re.search(pat, text, flags=re.I):
+            out.append({"intent": intent, "sigma_target": target, "status": status})
+    for name in CONNECTOR_NAMES:
+        if re.search(r"\b" + re.escape(name) + r"\b", low):
+            out.append({"intent": f"connector:{name}", "sigma_target": "mcp-connector (admin registers)", "status": "review"})
+    return out
+
+
+def vendor_references(text: str) -> list[str]:
+    return sorted({m.group(0) for m in re.finditer(VENDOR_TERMS, text)})
+
+
+def classify_knowledge(path: Path, rel: str) -> dict[str, Any]:
+    ext = path.suffix.lower()
+    size = path.stat().st_size if path.exists() else 0
+    if ext in STRUCTURED_EXT:
+        cls, target = "structured", "warehouse"
+    elif ext == ".json":
+        cls, target = ("structured", "warehouse") if _json_is_tabular(path) else ("unstructured", "search-service")
+    elif ext in CODE_EXT:
+        cls, target = "code", "review"
+    elif ext in UNSTRUCTURED_EXT:
+        cls = "unstructured"
+        target = "inline" if (ext in {".md", ".txt"} and size <= INLINE_MAX_BYTES) else "search-service"
+    else:
+        cls, target = "unknown", "review"
+    return {"file": rel, "class": cls, "target": target, "bytes": size}
+
+
+def _json_is_tabular(path: Path) -> bool:
+    try:
+        data = json.loads(read_text(path, 5_000_000))
+    except Exception:
+        return False
+    return isinstance(data, list) and len(data) >= 2 and all(isinstance(r, dict) for r in data[:20])
+
+
+# --------------------------------------------------------------------------
+# Artifact analysis (chat-built dashboards and apps)
+# --------------------------------------------------------------------------
+
+CHART_LIBS = ["recharts", "chart.js", "chartjs", "plotly", "d3", "echarts", "highcharts",
+              "victory", "nivo", "apexcharts", "vega", "observablehq/plot", "google.visualization"]
+INPUT_SIGNALS = [r"<input\b", r"<select\b", r"<textarea\b", r"<form\b", r"onSubmit", r"type=[\"']checkbox",
+                 r"contentEditable", r"localStorage", r"\.push\(", r"setRows\(|setItems\(|setData\("]
+
+
+def _find_array_literals(src: str) -> list[tuple[int, int]]:
+    """Return (start, end) spans of top-level-ish array literals that hold >=3 objects."""
+    spans = []
+    i, n = 0, len(src)
+    while i < n:
+        if src[i] == "[":
+            depth, j, objs, in_str, quote = 0, i, 0, False, ""
+            while j < n:
+                c = src[j]
+                if in_str:
+                    if c == "\\":
+                        j += 2
+                        continue
+                    if c == quote:
+                        in_str = False
+                elif c in "\"'`":
+                    in_str, quote = True, c
+                elif c in "[{":
+                    depth += 1
+                    if c == "{" and depth == 2:
+                        objs += 1
+                elif c in "]}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            if objs >= 3 and j < n:
+                spans.append((i, j + 1))
+                i = j + 1
+                continue
+        i += 1
+    return spans
+
+
+def find_hardcoded_datasets(src: str) -> list[dict[str, Any]]:
+    out = []
+    for start, end in _find_array_literals(src):
+        literal = src[start:end]
+        prefix = src[max(0, start - 80):start]
+        nm = re.search(r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*$", prefix) or \
+             re.search(r"([A-Za-z_$][\w$]*)\s*[:=]\s*$", prefix)
+        first = re.search(r"\{([^{}]*)\}", literal, flags=re.S)
+        keys = []
+        if first:
+            keys = [k.strip("\"'") for k in re.findall(r"([A-Za-z_$][\w$]*|\"[^\"]+\"|'[^']+')\s*:", first.group(1))]
+        rows = len(re.findall(r"\{", literal))
+        numeric_cols = []
+        if first:
+            for k, v in re.findall(r"([A-Za-z_$][\w$]*|\"[^\"]+\"|'[^']+')\s*:\s*(-?[\d.]+)", first.group(1)):
+                numeric_cols.append(k.strip("\"'"))
+        out.append({
+            "name": nm.group(1) if nm else None,
+            "rows": rows,
+            "columns": keys,
+            "numeric_columns": numeric_cols,
+            "span": [start, end],
+        })
+    return out
+
+
+def analyze_artifact(path: Path) -> dict[str, Any]:
+    src = read_text(path)
+    low = src.lower()
+    framework = "html"
+    if re.search(r"\buse(State|Effect|Memo)\b|from ['\"]react['\"]|import React", src):
+        framework = "react"
+    elif "<svg" in low and "<html" not in low:
+        framework = "svg"
+    chart_libs = sorted({lib for lib in CHART_LIBS
+                         if re.search(r"(?<![a-z0-9])" + re.escape(lib) + r"(?![a-z0-9])", low)})
+    input_hits = sum(len(re.findall(p, src)) for p in INPUT_SIGNALS)
+    datasets = find_hardcoded_datasets(src)
+    fetches = len(re.findall(r"\bfetch\(|axios\.|XMLHttpRequest|window\.claude|window\.openai", src))
+    has_inputs = input_hits >= 2
+    if has_inputs:
+        kind = "artifact-app"
+    elif chart_libs or "<svg" in low or datasets:
+        kind = "artifact-dashboard"
+    else:
+        kind = "artifact-app"
+    return {
+        "framework": framework,
+        "chart_libs": chart_libs,
+        "input_signals": input_hits,
+        "network_calls": fetches,
+        "hardcoded_datasets": [{k: v for k, v in d.items() if k != "span"} for d in datasets],
+        "charts": find_charts(src),
+        "bytes": len(src.encode("utf-8")),
+        "kind": kind,
+    }
+
+
+RECHARTS_RE = re.compile(r"<(Bar|Line|Area|Pie|Scatter|Composed|Radar|Funnel)Chart\b([^>]*)>(.*?)</\1Chart>", re.S)
+
+
+def find_charts(src: str) -> list[dict[str, Any]]:
+    """Best-effort chart inventory (Recharts JSX; chart.js/plotly by type only)."""
+    charts = []
+    for m in RECHARTS_RE.finditer(src):
+        ctype, attrs, inner = m.group(1).lower(), m.group(2), m.group(3)
+        data = re.search(r"data=\{([A-Za-z_$][\w$.]*)\}", attrs)
+        x = re.search(r"<XAxis[^>]*dataKey=[\"']([^\"']+)", inner)
+        ys = re.findall(r"<(?:Bar|Line|Area|Scatter|Radar)\b[^>]*dataKey=[\"']([^\"']+)", inner)
+        pie = re.findall(r"<Pie\b[^>]*dataKey=[\"']([^\"']+)[^>]*nameKey=[\"']([^\"']+)", inner)
+        charts.append({"library": "recharts", "type": ctype, "data": data.group(1) if data else None,
+                       "x": x.group(1) if x else (pie[0][1] if pie else None),
+                       "y": ys or ([pie[0][0]] if pie else [])})
+    for t in re.findall(r"type:\s*['\"](bar|line|pie|doughnut|scatter|area|radar)['\"]", src):
+        charts.append({"library": "chart.js-or-similar", "type": t, "data": None, "x": None, "y": []})
+    return charts
+
+
+def js_literal_rows(literal: str) -> list[dict[str, Any]]:
+    """Parse a simple JS array-of-objects literal into Python rows (strings/numbers/bools only)."""
+    rows = []
+    for obj in re.findall(r"\{([^{}]*)\}", literal, flags=re.S):
+        row = {}
+        for k, v in re.findall(r"([A-Za-z_$][\w$]*|\"[^\"]+\"|'[^']+')\s*:\s*(\"[^\"]*\"|'[^']*'|-?[\d.]+(?:e-?\d+)?|true|false|null)", obj):
+            k = k.strip("\"'")
+            if v[0] in "\"'":
+                row[k] = v[1:-1]
+            elif v in ("true", "false"):
+                row[k] = v == "true"
+            elif v == "null":
+                row[k] = None
+            else:
+                row[k] = float(v) if any(c in v for c in ".e") else int(v)
+        if row:
+            rows.append(row)
+    return rows
+
+
+def extract_datasets(src: str) -> dict[str, list[dict[str, Any]]]:
+    out = {}
+    for i, d in enumerate(find_hardcoded_datasets(src), 1):
+        start, end = d["span"]
+        out[d["name"] or f"dataset_{i}"] = js_literal_rows(src[start:end])
+    return out
+
+
+def strip_hardcoded_data(src: str, keep_rows: int = 3) -> tuple[str, int]:
+    """Truncate big embedded arrays to `keep_rows` sample objects. Returns (new_src, arrays_changed)."""
+    spans = _find_array_literals(src)
+    changed = 0
+    for start, end in reversed(spans):
+        literal = src[start:end]
+        objs = _split_top_objects(literal)
+        if len(objs) <= keep_rows:
+            continue
+        sample = ",\n  ".join(objs[:keep_rows])
+        note = f"/* sample only: {len(objs) - keep_rows} more rows removed — bind to the mapped warehouse table */"
+        src = src[:start] + "[\n  " + sample + "\n  " + note + "\n]" + src[end:]
+        changed += 1
+    return src, changed
+
+
+def _split_top_objects(literal: str) -> list[str]:
+    objs, depth, cur, in_str, quote = [], 0, [], False, ""
+    i = 1  # skip opening [
+    while i < len(literal) - 1:
+        c = literal[i]
+        if in_str:
+            cur.append(c)
+            if c == "\\" and i + 1 < len(literal):
+                cur.append(literal[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                in_str = False
+        else:
+            if c in "\"'`":
+                in_str, quote = True, c
+            if c in "{[":
+                depth += 1
+            if depth >= 1:
+                cur.append(c)
+            if c in "}]":
+                depth -= 1
+                if depth == 0:
+                    objs.append("".join(cur).strip())
+                    cur = []
+        i += 1
+    return objs
+
+
+# --------------------------------------------------------------------------
+# Manifest
+# --------------------------------------------------------------------------
+
+@dataclass
+class Asset:
+    name: str
+    type: str                     # agent | skill | knowledge | artifact-dashboard | artifact-app | tool | workflow | interop
+    platform: str                 # chatgpt-enterprise | claude | microsoft-copilot | google-gemini | agent-skills | unknown
+    kind: str                     # custom-gpt | skill | plugin-skill | declarative-agent | copilot-studio-agent | gem-skill | ...
+    path: str
+    instructions: str = ""
+    description: str = ""
+    conversation_starters: list[str] = field(default_factory=list)
+    knowledge: list[dict[str, Any]] = field(default_factory=list)
+    tools: list[dict[str, Any]] = field(default_factory=list)
+    artifact: dict[str, Any] | None = None
+    owner: str | None = None
+    shared_with: list[str] = field(default_factory=list)
+    source_id: str | None = None
+    notes: list[str] = field(default_factory=list)
+    skill_md_path: str | None = None
+    sensitive: list[dict[str, Any]] = field(default_factory=list)
+    extra_gaps: list[str] = field(default_factory=list)
+    origin: str | None = None      # archive the asset was unpacked from, if any
+
+    def to_manifest(self) -> dict[str, Any]:
+        text = "\n".join([self.instructions, self.description])
+        intents = extract_tool_intents(text) if self.type in ("agent", "skill") else []
+        target, fidelity, gaps = assess_target(self, intents)
+        aid = slug(f"{self.platform}-{self.name}")
+        digest = hashlib.sha1(self.path.encode()).hexdigest()[:6]
+        return {
+            "aam_version": AAM_VERSION,
+            "asset": {
+                "id": f"{aid}-{digest}",
+                "name": self.name,
+                "type": self.type,
+                "source": {
+                    "platform": self.platform,
+                    "kind": self.kind,
+                    "id": self.source_id,
+                    "path": self.path,
+                    "exported_at": date.today().isoformat(),
+                    "owner": self.owner,
+                    "archive": self.origin,
+                },
+            },
+            "description": self.description,
+            "instructions": {
+                "text": self.instructions,
+                "skill_md": self.skill_md_path,
+                "chars": len(self.instructions),
+                "tool_intents": intents,
+                "vendor_references": vendor_references(self.instructions),
+            },
+            "conversation_starters": self.conversation_starters,
+            "knowledge": self.knowledge,
+            "tools": self.tools,
+            "artifact": self.artifact,
+            "data_dependencies": [],
+            "governance": {
+                "owner": self.owner,
+                "shared_with": self.shared_with,
+                "sensitive_findings": self.sensitive,
+            },
+            "targets": {
+                "sigma": {
+                    "kind": target,
+                    "fidelity": fidelity,
+                    "gaps": gaps,
+                    "workbook_id": None,
+                    "workbook_url": None,
+                    "app_package": None,
+                    "status": "planned",
+                }
+            },
+            "validation": {"golden_prompts": [{"prompt": s, "expected": None} for s in self.conversation_starters],
+                           "last_run": None, "result": None},
+            "notes": self.notes,
+        }
+
+
+def assess_target(a: Asset, intents: list[dict[str, str]]) -> tuple[str, str, list[str]]:
+    gaps: list[str] = []
+    if a.type in ("agent", "skill"):
+        target = "sigma-agent"
+        fidelity = "direct"
+        if not a.instructions.strip():
+            fidelity = "manual"
+            gaps.append("No instructions were found in the export; capture them manually.")
+        for t in a.tools:
+            if t.get("status") == "gap":
+                gaps.append(f"Tool '{t.get('name')}' ({t.get('protocol')}) does not migrate: {t.get('reason', 'rebuild required')}.")
+                fidelity = "partial"
+            elif t.get("protocol") == "mcp":
+                gaps.append(f"MCP server '{t.get('name')}' must be registered as a Sigma MCP connector by an admin, then attached to the agent.")
+            elif t.get("status") == "review":
+                gaps.append(f"Tool '{t.get('name')}' needs mapping: {t.get('reason') or 'choose a Sigma equivalent'}.")
+                if t.get("protocol") in ("m365-knowledge", "power-platform"):
+                    fidelity = "partial"
+        for g in a.extra_gaps:
+            gaps.append(g)
+            fidelity = "partial" if fidelity == "direct" else fidelity
+        for i in intents:
+            if i["status"] == "gap":
+                gaps.append(f"Instruction relies on '{i['intent']}', which Sigma agents do not have ({i['sigma_target']}).")
+                fidelity = "partial" if fidelity == "direct" else fidelity
+        for k in a.knowledge:
+            if k["class"] == "structured":
+                gaps.append(f"Knowledge file '{k['file']}' is tabular: load it into the warehouse, then add it as an agent data source.")
+                fidelity = "partial" if fidelity == "direct" else fidelity
+            elif k["class"] == "unstructured" and k["target"] != "inline":
+                gaps.append(f"Knowledge file '{k['file']}' needs a search service (or an MCP doc-store connector) to be retrievable.")
+                fidelity = "partial" if fidelity == "direct" else fidelity
+            elif k["class"] == "code":
+                gaps.append(f"Script '{k['file']}' cannot run inside a Sigma agent; re-express as formulas, an action, or a warehouse agent.")
+                fidelity = "partial" if fidelity == "direct" else fidelity
+        return target, fidelity, gaps
+    if a.type == "artifact-dashboard":
+        ds = (a.artifact or {}).get("hardcoded_datasets", [])
+        if ds:
+            gaps.append(f"{len(ds)} hardcoded dataset(s) found; map each to a warehouse table or label the chart as a snapshot.")
+        return "sigma-workbook", "partial", gaps
+    if a.type == "artifact-app":
+        gaps.append("App UI code does not translate; package source + data mapping + prompt for the app builder (or rebuild as a Sigma data app).")
+        if (a.artifact or {}).get("network_calls"):
+            gaps.append("App makes network/model calls; those integrations must be re-created as Sigma actions or MCP connectors.")
+        return "app-package", "assisted", gaps
+    if a.type == "tool":
+        return "sigma-mcp-connector", "direct" if a.tools and a.tools[0].get("protocol") == "mcp" else "manual", gaps
+    if a.type == "workflow":
+        gaps.append("Workflow logic maps only partly to Sigma automated actions (schedule + call agent).")
+        return "sigma-automated-action", "manual", gaps
+    if a.type == "interop":
+        gaps.append("A2A card describes an endpoint, not the agent's logic; interoperate rather than migrate.")
+        return "none", "n/a", gaps
+    if a.type == "knowledge":
+        return "warehouse-or-search-service", "partial", gaps
+    return "review", "manual", ["Unrecognized asset; review manually."]
+
+
+# --------------------------------------------------------------------------
+# Readers
+# --------------------------------------------------------------------------
+
+def _knowledge_from_dir(root: Path, exclude: set[Path]) -> list[dict[str, Any]]:
+    items = []
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and not p.is_symlink() and p not in exclude and not p.name.startswith(".") \
+                and "__MACOSX" not in p.parts:
+            items.append(classify_knowledge(p, str(p.relative_to(root))))
+    return items
+
+
+def read_skill_dir(d: Path, platform: str = "agent-skills", kind: str = "skill", owner: str | None = None) -> Asset:
+    skill_md = d / "SKILL.md"
+    text = "" if skill_md.is_symlink() else read_text(skill_md)
+    meta, body = parse_frontmatter(text)
+    name = meta.get("name") or d.name
+    a = Asset(name=name, type="skill", platform=platform, kind=kind, path=str(d),
+              instructions=body.strip(), description=meta.get("description", ""), owner=owner,
+              skill_md_path=str(skill_md))
+    a.knowledge = _knowledge_from_dir(d, {skill_md})
+    a.sensitive = scan_sensitive(text)
+    if not meta:
+        a.notes.append("SKILL.md has no frontmatter; name taken from folder.")
+    return a
+
+
+def _mcp_tools(plugin_dir: Path) -> list[dict[str, Any]]:
+    tools = []
+    for cand in [plugin_dir / ".mcp.json", plugin_dir / "mcp.json"]:
+        if cand.exists():
+            try:
+                data = json.loads(read_text(cand))
+            except Exception:
+                continue
+            servers = data.get("mcpServers", data)
+            if isinstance(servers, dict):
+                for name, cfg in servers.items():
+                    if not isinstance(cfg, dict):
+                        continue
+                    url = cfg.get("url")
+                    tools.append({
+                        "name": name, "protocol": "mcp",
+                        "url": url,
+                        "transport": cfg.get("type") or ("stdio" if cfg.get("command") else "http"),
+                        "auth": "oauth-or-headers (never exported)",
+                        "status": "gap" if cfg.get("command") and not url else "review",
+                        "reason": "local stdio server; Sigma connectors need a remote MCP URL" if cfg.get("command") and not url else None,
+                        "sigma_target": "Sigma MCP connector",
+                    })
+    return tools
+
+
+def read_plugin_dir(d: Path) -> list[Asset]:
+    manifest = None
+    platform = "agent-skills"
+    for rel, plat in [(".claude-plugin/plugin.json", "claude"), (".codex-plugin/plugin.json", "chatgpt-enterprise"),
+                      ("plugin.json", "agent-skills")]:
+        if (d / rel).exists():
+            try:
+                manifest = json.loads(read_text(d / rel))
+            except Exception:
+                manifest = {}
+            platform = plat
+            break
+    tools = _mcp_tools(d)
+    assets = []
+    for skill_md in sorted(d.rglob("SKILL.md")):
+        a = read_skill_dir(skill_md.parent, platform=platform, kind="plugin-skill",
+                           owner=((manifest or {}).get("author") or {}).get("name") if isinstance((manifest or {}).get("author"), dict) else None)
+        a.tools = list(tools)
+        a.notes.append(f"From plugin '{(manifest or {}).get('name', d.name)}'.")
+        assets.append(a)
+    if tools and not assets:
+        for t in tools:
+            assets.append(Asset(name=t["name"], type="tool", platform=platform, kind="mcp-server", path=str(d), tools=[t]))
+    return assets
+
+
+def _first(d: dict, *keys, default=None):
+    for k in keys:
+        if k in d and d[k] not in (None, ""):
+            return d[k]
+    return default
+
+
+def read_custom_gpt(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
+    """Custom GPT config (Compliance API GPT object, builder export, or hand capture).
+
+    Field names vary by export path, so lookups are tolerant. The Compliance API
+    nests the editable config; we search a few known containers.
+    """
+    cfg = data
+    for k in ("gizmo", "config", "latest_config", "configuration"):
+        if isinstance(data.get(k), dict):
+            cfg = {**data, **data[k]}
+    name = _first(cfg, "name", "display_name", "title", default=path.stem)
+    instr = _first(cfg, "instructions", "prompt", "system_prompt", default="")
+    starters = _first(cfg, "conversation_starters", "prompt_starters", "starters", default=[]) or []
+    starters = [s if isinstance(s, str) else (s.get("text") or s.get("title") or "") for s in starters]
+    a = Asset(name=name, type="agent", platform="chatgpt-enterprise", kind="custom-gpt", path=str(path),
+              instructions=instr, description=_first(cfg, "description", default=""),
+              conversation_starters=[s for s in starters if s],
+              owner=_first(cfg, "owner", "owner_email", "author", default=None),
+              source_id=_first(cfg, "id", "gizmo_id", default=None))
+    shared = _first(cfg, "shared_with", "recipients", "sharing", default=[])
+    if isinstance(shared, list):
+        a.shared_with = [s if isinstance(s, str) else (s.get("email") or s.get("name") or str(s)) for s in shared]
+    for f in _first(cfg, "files", "knowledge_files", default=[]) or []:
+        fname = f if isinstance(f, str) else (f.get("name") or f.get("filename") or f.get("id"))
+        p = (bundle_dir / fname) if bundle_dir and fname else Path(str(fname))
+        item = classify_knowledge(p, str(fname))
+        if not p.exists():
+            item["note"] = "listed in config; file content not in export — download it separately"
+        a.knowledge.append(item)
+    for t in _first(cfg, "tools", "capabilities", default=[]) or []:
+        tname = t if isinstance(t, str) else (t.get("type") or t.get("name"))
+        if not tname:
+            continue
+        low = str(tname).lower()
+        if low in ("browser", "web_browsing", "web", "web_search"):
+            a.tools.append({"name": "web_browsing", "protocol": "builtin", "status": "gap",
+                            "reason": "no built-in web search in Sigma agents"})
+        elif low in ("python", "code_interpreter", "data_analysis"):
+            a.tools.append({"name": "code_interpreter", "protocol": "builtin", "status": "review",
+                            "reason": "use Sigma formulas, Python elements, or a warehouse agent"})
+        elif low in ("dalle", "image_gen", "image_generation"):
+            a.tools.append({"name": "image_generation", "protocol": "builtin", "status": "gap",
+                            "reason": "no image generation in Sigma agents"})
+    for act in _first(cfg, "actions", "custom_actions", default=[]) or []:
+        aname = act if isinstance(act, str) else (act.get("name") or act.get("title") or act.get("domain") or "action")
+        a.tools.append({"name": aname, "protocol": "openapi", "status": "gap",
+                        "reason": "GPT custom actions do not transfer; rebuild as an MCP connector or Sigma API action",
+                        "sigma_target": "MCP connector / Call API action"})
+    if bundle_dir:
+        listed = {k["file"] for k in a.knowledge}
+        for extra in _knowledge_from_dir(bundle_dir, {path}):
+            if extra["file"] not in listed:
+                a.knowledge.append(extra)
+    a.sensitive = scan_sensitive(instr)
+    return a
+
+
+def _inside(base: Path, rel: str) -> Path | None:
+    """The file rel under base, or None if it escapes base, is a link, or isn't a file."""
+    p = base / rel
+    try:
+        r = p.resolve()
+        b = base.resolve()
+    except OSError:
+        return None
+    if p.is_symlink() or not r.is_file() or b not in r.parents:
+        return None
+    return r
+
+
+def read_declarative_agent(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
+    starters = [s.get("text") or s.get("title") for s in data.get("conversation_starters", []) if isinstance(s, dict)]
+    a = Asset(name=data.get("name", path.stem), type="agent", platform="microsoft-copilot", kind="declarative-agent",
+              path=str(path), instructions=data.get("instructions", "") or "",
+              description=data.get("description", ""), conversation_starters=[s for s in starters if s])
+    if isinstance(a.instructions, str) and a.instructions.startswith("$[file("):
+        ref = re.search(r"\$\[file\(['\"]?([^'\")]+)", a.instructions)
+        target = _inside(bundle_dir, ref.group(1)) if ref and bundle_dir else None
+        if target is not None:
+            a.instructions = read_text(target)
+            a.notes.append(f"Instructions loaded from {ref.group(1)}.")
+        elif ref and bundle_dir and (bundle_dir / ref.group(1)).exists():
+            a.instructions = ""
+            a.notes.append("Instructions reference a file outside the export (or a link); not read.")
+        else:
+            a.notes.append("Instructions reference an external file that is not in the export.")
+    for cap in data.get("capabilities", []) or []:
+        nm = cap.get("name") if isinstance(cap, dict) else str(cap)
+        if nm in ("WebSearch",):
+            a.tools.append({"name": nm, "protocol": "builtin", "status": "gap", "reason": "no built-in web search in Sigma agents"})
+        elif nm in ("OneDriveAndSharePoint", "GraphConnectors", "Email", "TeamsMessages", "Meetings", "People"):
+            a.tools.append({"name": nm, "protocol": "m365-knowledge", "status": "review",
+                            "reason": "knowledge is a pointer to M365 content; route through an M365/SharePoint MCP connector",
+                            "sigma_target": "MCP connector"})
+        elif nm in ("CodeInterpreter",):
+            a.tools.append({"name": nm, "protocol": "builtin", "status": "review", "reason": "use Sigma formulas or a warehouse agent"})
+        elif nm in ("GraphicArt",):
+            a.tools.append({"name": nm, "protocol": "builtin", "status": "gap", "reason": "no image generation in Sigma agents"})
+        elif nm:
+            a.tools.append({"name": nm, "protocol": "builtin", "status": "review"})
+    for act in data.get("actions", []) or []:
+        a.tools.append({"name": act.get("id", "action"), "protocol": "openapi-plugin", "status": "gap",
+                        "reason": "Copilot API plugin; rebuild as an MCP connector or Sigma API action",
+                        "file": act.get("file")})
+    for sk in data.get("agent_skills", []) or []:
+        a.notes.append(f"References Agent Skill folder: {sk if isinstance(sk, str) else sk.get('path') or sk}")
+    a.sensitive = scan_sensitive(a.instructions)
+    return a
+
+
+def read_copilot_studio(path: Path) -> Asset:
+    text = read_text(path)
+    y = load_yaml_loose(text)
+    instr = y.get("instructions") or ""
+    if not instr:
+        m = re.search(r"^\s*instructions:\s*\|-?\s*\n((?:\s{2,}.*\n?)+)", text, flags=re.M)
+        instr = re.sub(r"^\s+", "", m.group(1), flags=re.M) if m else ""
+    root = path.parent
+    a = Asset(name=y.get("displayName") or y.get("name") or root.name, type="agent", platform="microsoft-copilot",
+              kind="copilot-studio-agent", path=str(path), instructions=instr,
+              description=y.get("description", ""))
+    topics = list((root / "topics").glob("*.yaml")) if (root / "topics").exists() else []
+    actions = list((root / "actions").glob("*")) if (root / "actions").exists() else []
+    if topics:
+        a.extra_gaps.append(f"{len(topics)} topic(s) are Copilot-specific dialog logic; redesign manually (not migrated).")
+    for act in actions:
+        a.tools.append({"name": act.stem, "protocol": "power-platform", "status": "gap",
+                        "reason": "connector/flow action; auth and connection references must be rebuilt"})
+    kdir = root / "knowledge"
+    if kdir.exists():
+        a.knowledge = _knowledge_from_dir(kdir, set())
+    else:
+        a.notes.append("No knowledge/ folder in export; Copilot Studio knowledge export is unreliable — fetch files separately.")
+    a.sensitive = scan_sensitive(instr)
+    return a
+
+
+def read_gemini_data_agent(data: dict, path: Path) -> Asset:
+    ctx = data.get("published_context") or data.get("data_analytics_agent", {}).get("published_context") or data
+    instr = ctx.get("system_instruction") or ctx.get("systemInstruction") or ""
+    tables = []
+    for src in (ctx.get("datasource_references") or ctx.get("datasourceReferences") or {}).get("bq", {}).get("table_references", []) or []:
+        tables.append(".".join(x for x in [src.get("project_id"), src.get("dataset_id"), src.get("table_id")] if x))
+    a = Asset(name=data.get("display_name") or data.get("name", path.stem).split("/")[-1], type="agent",
+              platform="google-gemini", kind="bigquery-data-agent", path=str(path), instructions=instr,
+              description=data.get("description", ""))
+    if tables:
+        a.notes.append("BigQuery tables referenced: " + ", ".join(tables))
+    a.sensitive = scan_sensitive(instr)
+    return a
+
+
+def detect_json(data: Any, path: Path) -> str:
+    if not isinstance(data, dict):
+        return "unknown"
+    schema = str(data.get("$schema", "")).lower()
+    if "declarative-agent" in schema or ("capabilities" in data and "instructions" in data and "conversation_starters" in data and "gizmo" not in data):
+        return "declarative-agent"
+    if "gizmo" in data or "prompt_starters" in data or str(data.get("id", "")).startswith("g-") or \
+            ("instructions" in data and any(k in data for k in ("conversation_starters", "files", "actions", "custom_actions"))):
+        return "custom-gpt"
+    if "published_context" in data or "data_analytics_agent" in data:
+        return "gemini-data-agent"
+    if "skills" in data and ("url" in data) and ("protocolVersion" in data or "capabilities" in data):
+        return "a2a-card"
+    if "instructions" in data:
+        return "custom-gpt"
+    return "unknown"
+
+
+ARTIFACT_EXT = {".jsx", ".tsx", ".html", ".htm", ".js", ".svg", ".vue"}
+
+
+ZIP_MAX_BYTES = 200 * 1024 * 1024
+ZIP_MAX_MEMBERS = 5000
+ZIP_MAX_DEPTH = 3
+
+
+def read_any(path: Path, workdir: Path, _depth: int = 0) -> list[Asset]:
+    """Read one file or folder and return every asset found in it."""
+    path = path.resolve()
+    if path.is_file() and path.suffix.lower() == ".zip":
+        if _depth >= ZIP_MAX_DEPTH:
+            return []
+        dest = workdir / ("unzipped-" + slug(path.stem) + "-" + hashlib.sha1(str(path).encode()).hexdigest()[:8])
+        if dest.exists():
+            shutil.rmtree(dest)
+        dest.mkdir(parents=True)
+        dest_r = dest.resolve()
+        with zipfile.ZipFile(path) as zf:
+            members = zf.infolist()
+            if len(members) > ZIP_MAX_MEMBERS or sum(m.file_size for m in members) > ZIP_MAX_BYTES:
+                raise SystemExit(f"{path.name}: more than {ZIP_MAX_MEMBERS} files or "
+                                 f"{ZIP_MAX_BYTES // (1024 * 1024)} MB unpacked; not reading it.")
+            for m in members:
+                target = (dest / m.filename).resolve()
+                if dest_r not in target.parents:
+                    continue  # zip-slip guard
+                if m.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(m) as src, open(target, "wb") as out:
+                        shutil.copyfileobj(src, out)
+        found = read_any(dest, workdir, _depth + 1)
+        for a in found:
+            a.notes.append(f"Unpacked from {path.name}.")
+            a.origin = a.origin or str(path)
+        return found
+
+    if path.is_dir():
+        if any((path / p).exists() for p in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".mcp.json")):
+            return read_plugin_dir(path)
+        if (path / "SKILL.md").exists():
+            return [read_skill_dir(path)]
+        if (path / "agent.mcs.yaml").exists():
+            return [read_copilot_studio(path / "agent.mcs.yaml")]
+        # A folder with exactly one agent JSON = a bundle (config + knowledge files)
+        jsons = [p for p in path.glob("*.json") if p.name not in ("manifest.json",) or True]
+        agent_jsons = []
+        for j in jsons:
+            try:
+                kind = detect_json(json.loads(read_text(j)), j)
+            except Exception:
+                kind = "unknown"
+            if kind in ("custom-gpt", "declarative-agent"):
+                agent_jsons.append((j, kind))
+        if len(agent_jsons) == 1 and not any(p.is_dir() and (p / "SKILL.md").exists() for p in path.iterdir()):
+            j, kind = agent_jsons[0]
+            data = json.loads(read_text(j))
+            if kind == "custom-gpt":
+                return [read_custom_gpt(data, j, path)]
+            a = read_declarative_agent(data, j, path)
+            return [a]
+        out: list[Asset] = []
+        for child in sorted(path.iterdir()):
+            if child.name.startswith(".") or child.name == "__MACOSX" or child.is_symlink():
+                continue
+            out.extend(read_any(child, workdir, _depth))
+        return out
+
+    if not path.is_file():
+        return []
+    ext = path.suffix.lower()
+    if path.name == "SKILL.md":
+        return [read_skill_dir(path.parent)]
+    if path.name == "agent.mcs.yaml":
+        return [read_copilot_studio(path)]
+    if ext == ".json":
+        try:
+            data = json.loads(read_text(path))
+        except Exception:
+            return [Asset(name=path.stem, type="knowledge", platform="unknown", kind="file", path=str(path),
+                          knowledge=[classify_knowledge(path, path.name)])]
+        kind = detect_json(data, path)
+        if kind == "custom-gpt":
+            return [read_custom_gpt(data, path, None)]
+        if kind == "declarative-agent":
+            return [read_declarative_agent(data, path, None)]
+        if kind == "gemini-data-agent":
+            return [read_gemini_data_agent(data, path)]
+        if kind == "a2a-card":
+            return [Asset(name=data.get("name", path.stem), type="interop", platform="google-gemini", kind="a2a-agent-card",
+                          path=str(path), description=data.get("description", ""))]
+        return [Asset(name=path.stem, type="knowledge", platform="unknown", kind="file", path=str(path),
+                      knowledge=[classify_knowledge(path, path.name)])]
+    if ext in ARTIFACT_EXT:
+        info = analyze_artifact(path)
+        a = Asset(name=path.stem, type=info["kind"], platform="unknown", kind="chat-artifact",
+                  path=str(path), artifact=info)
+        a.sensitive = scan_sensitive(read_text(path))
+        return [a]
+    return [Asset(name=path.stem, type="knowledge", platform="unknown", kind="file", path=str(path),
+                  knowledge=[classify_knowledge(path, path.name)])]
+
+
+def _guess_artifact_platform(path: Path) -> str:
+    parts = " ".join(path.parts[-3:]).lower()  # only nearby folder names, never the home path
+    for key, plat in (("claude", "claude"), ("chatgpt", "chatgpt-enterprise"), ("openai", "chatgpt-enterprise"),
+                      ("copilot", "microsoft-copilot"), ("gemini", "google-gemini")):
+        if key in parts:
+            return plat
+    return "unknown"
+
+
+def read_paths(paths: list[str], workdir: str | None = None) -> list[dict[str, Any]]:
+    wd = Path(workdir or tempfile.mkdtemp(prefix="aam-"))
+    wd.mkdir(parents=True, exist_ok=True)
+    manifests = []
+    for p in paths:
+        root = Path(p).resolve()
+        for a in read_any(root, wd):
+            if a.platform in ("agent-skills", "unknown"):
+                a.platform = _platform_from_path(Path(a.origin or a.path), root)
+            manifests.append(a.to_manifest())
+    return manifests
+
+
+PLATFORM_KEYS = (("chatgpt", "chatgpt-enterprise"), ("openai", "chatgpt-enterprise"), ("copilot", "microsoft-copilot"),
+                 ("gemini", "google-gemini"), ("claude", "claude"))
+
+
+def _platform_from_path(asset_path: Path, root: Path) -> str:
+    """Use folder names *below the export root* (never the user's home path) to name the platform."""
+    try:
+        rel_parts = asset_path.resolve().relative_to(root).parts
+    except ValueError:
+        rel_parts = ()
+    words = [x.lower() for x in (root.name,) + tuple(rel_parts)]
+    # unzipped archives live in the workdir; fall back to the archive name recorded in notes
+    for w in words:
+        for key, plat in PLATFORM_KEYS:
+            if key in w:
+                return plat
+    return "agent-skills" if (asset_path / "SKILL.md").exists() or asset_path.name == "SKILL.md" else "unknown"

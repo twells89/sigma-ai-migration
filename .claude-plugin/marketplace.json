@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-marketplace-manifest.json",
+  "name": "sigma-ai-migration",
+  "description": "Move AI-assistant work into Sigma: skills, custom GPTs, Copilot agents and Gemini Gems become Sigma agents on warehouse data; chat-built dashboards become workbooks; chat-built apps become app packages. Every asset gets a provider-neutral manifest, so the next AI-provider switch needs no rebuild.",
+  "version": "0.1.0",
+  "owner": { "name": "Thomas Wells" },
+  "metadata": { "pluginRoot": "./plugins" },
+  "plugins": [
+    {
+      "name": "ai-to-sigma",
+      "source": "./plugins/ai-to-sigma",
+      "description": "ChatGPT, Claude, Copilot and Gemini assets → Sigma agents, workbooks and app packages, with golden-prompt and value checks. Bundles ai-to-sigma + ai-assessment. Works best with sigma-authoring (sigma-migration-skills) for the REST path.",
+      "category": "migration",
+      "keywords": ["chatgpt", "claude", "copilot", "gemini", "agents", "skills", "artifacts", "migration"]
+    }
+  ]
+}

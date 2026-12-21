@@ -1,0 +1,20 @@
+{
+  "_note": "Expected answers computed from RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA, 2026-12-09 (all-time totals). Date-window prompts have no fixed answer; judge on structure.",
+  "plugs-sales-analyst": [
+    {"prompt": "Which region had the highest revenue, and how much?", "expected": "West, about $731.5M"},
+    {"prompt": "What's the profit margin for Smart Phones?", "expected": "About 74.7%"},
+    {"prompt": "Which product families have negative margin?", "expected": "TV & Home Theater, High Definition TV, Energy Star TV"}
+  ],
+  "Plugs Store Ops Coach": [
+    {"prompt": "Which store had the most revenue?", "expected": "Clarges Store #942 (South), about $32.3M"},
+    {"prompt": "How many orders did the Midwest region have?", "expected": "157,462"},
+    {"prompt": "What are the top 3 stores in the South by revenue?", "expected": "Starts with Clarges Store #942 ($32.3M) and Hammersmith Store #557 ($26.6M)"}
+  ],
+  "Plugs Brand Advisor": [
+    {"prompt": "Which brand brings in the most revenue?", "expected": "Samsung, about $468.4M"},
+    {"prompt": "How does Apple revenue compare to LG?", "expected": "Apple about $258.5M vs LG about $140.6M; Apple roughly 1.8x"}
+  ],
+  "plugs-weekly-brief": [
+    {"prompt": "Write this week's brief.", "expected": "Five bullets: revenue and orders for last 7 full days, best and worst region, family with biggest week-over-week change"}
+  ]
+}

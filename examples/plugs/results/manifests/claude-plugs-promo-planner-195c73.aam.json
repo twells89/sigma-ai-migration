@@ -1,0 +1,78 @@
+{
+  "aam_version": "0.1",
+  "asset": {
+    "id": "claude-plugs-promo-planner-195c73",
+    "name": "plugs-promo-planner",
+    "type": "artifact-app",
+    "source": {
+      "platform": "claude",
+      "kind": "chat-artifact",
+      "id": null,
+      "path": "exports/claude/artifacts/plugs-promo-planner.jsx",
+      "exported_at": "2026-12-09",
+      "owner": null,
+      "archive": null
+    }
+  },
+  "description": "",
+  "instructions": {
+    "text": "",
+    "skill_md": null,
+    "chars": 0,
+    "tool_intents": [],
+    "vendor_references": []
+  },
+  "conversation_starters": [],
+  "knowledge": [],
+  "tools": [],
+  "artifact": {
+    "framework": "react",
+    "chart_libs": [],
+    "input_signals": 4,
+    "network_calls": 1,
+    "hardcoded_datasets": [
+      {
+        "name": "families",
+        "rows": 6,
+        "columns": [
+          "family",
+          "revenue",
+          "margin"
+        ],
+        "numeric_columns": [
+          "revenue",
+          "margin"
+        ]
+      }
+    ],
+    "charts": [],
+    "bytes": 2012,
+    "kind": "artifact-app"
+  },
+  "data_dependencies": [],
+  "governance": {
+    "owner": null,
+    "shared_with": [],
+    "sensitive_findings": []
+  },
+  "targets": {
+    "sigma": {
+      "kind": "app-package",
+      "fidelity": "assisted",
+      "gaps": [
+        "App UI code does not translate; package source + data mapping + prompt for the app builder (or rebuild as a Sigma data app).",
+        "App makes network/model calls; those integrations must be re-created as Sigma actions or MCP connectors."
+      ],
+      "workbook_id": null,
+      "workbook_url": null,
+      "app_package": "results/app-package/plugs-promo-planner.zip",
+      "status": "packaged"
+    }
+  },
+  "validation": {
+    "golden_prompts": [],
+    "last_run": null,
+    "result": null
+  },
+  "notes": []
+}

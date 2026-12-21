@@ -1,0 +1,119 @@
+{
+  "aam_version": "0.1",
+  "asset": {
+    "id": "chatgpt-enterprise-plugs-store-ops-coach-6e4848",
+    "name": "Plugs Store Ops Coach",
+    "type": "agent",
+    "source": {
+      "platform": "chatgpt-enterprise",
+      "kind": "custom-gpt",
+      "id": "g-PlugsStoreOps01",
+      "path": "exports/chatgpt/plugs-store-ops-coach/gpt.json",
+      "exported_at": "2026-12-09",
+      "owner": "cs-enablement",
+      "archive": null
+    }
+  },
+  "description": "Helps CSMs talk through Plugs Electronics store performance in demos.",
+  "instructions": {
+    "text": "You are Plugs Store Ops Coach, a custom GPT for the CS team. Use the uploaded store playbook to explain what good store performance looks like. Answer questions about store revenue and order counts from the Plugs data. Rank stores by revenue (price times quantity). Orders means distinct order numbers. If someone asks about a store's local news or competitors, search the web. When a store looks like it needs attention, offer to open a ticket with the create_servicenow_ticket action. Keep answers under 80 words.",
+    "skill_md": null,
+    "chars": 519,
+    "tool_intents": [
+      {
+        "intent": "web_search",
+        "sigma_target": "mcp-connector (if a search MCP server is approved)",
+        "status": "gap"
+      }
+    ],
+    "vendor_references": [
+      "GPT"
+    ]
+  },
+  "conversation_starters": [
+    "Which store had the most revenue?",
+    "How many orders did the Midwest region have?",
+    "What are the top 3 stores in the South by revenue?"
+  ],
+  "knowledge": [
+    {
+      "file": "store_playbook.pdf",
+      "class": "unstructured",
+      "target": "search-service",
+      "bytes": 55
+    }
+  ],
+  "tools": [
+    {
+      "name": "web_browsing",
+      "protocol": "builtin",
+      "status": "gap",
+      "reason": "no built-in web search in Sigma agents"
+    },
+    {
+      "name": "create_servicenow_ticket",
+      "protocol": "openapi",
+      "status": "gap",
+      "reason": "GPT custom actions do not transfer; rebuild as an MCP connector or Sigma API action",
+      "sigma_target": "MCP connector / Call API action"
+    }
+  ],
+  "artifact": null,
+  "data_dependencies": [],
+  "governance": {
+    "owner": "cs-enablement",
+    "shared_with": [
+      "group:customer-success",
+      "group:solutions-engineering"
+    ],
+    "sensitive_findings": []
+  },
+  "targets": {
+    "sigma": {
+      "kind": "sigma-agent",
+      "fidelity": "partial",
+      "gaps": [
+        "Tool 'web_browsing' (builtin) does not migrate: no built-in web search in Sigma agents.",
+        "Tool 'create_servicenow_ticket' (openapi) does not migrate: GPT custom actions do not transfer; rebuild as an MCP connector or Sigma API action.",
+        "Instruction relies on 'web_search', which Sigma agents do not have (mcp-connector (if a search MCP server is approved)).",
+        "Knowledge file 'store_playbook.pdf' needs a search service (or an MCP doc-store connector) to be retrievable."
+      ],
+      "workbook_id": "<WORKBOOK_ID>",
+      "workbook_url": "<WORKBOOK_URL>",
+      "app_package": null,
+      "status": "verified",
+      "build_path": "mcp",
+      "agent_id": "wtE9x0i9vE",
+      "page_id": "YnPqz3Z1FO",
+      "program": "results/programs/chatgpt-enterprise-plugs-store-ops-coach-6e4848.py"
+    }
+  },
+  "validation": {
+    "golden_prompts": [
+      {
+        "prompt": "Which store had the most revenue?",
+        "expected": "Clarges Store #942 (South), about $32.3M",
+        "result": "pass",
+        "answer": "Clarges Store #942, $32.3M; runner-up Argyle #326 $29.9M",
+        "note": null
+      },
+      {
+        "prompt": "How many orders did the Midwest region have?",
+        "expected": "157,462",
+        "result": "pass",
+        "answer": "157,462 orders",
+        "note": null
+      },
+      {
+        "prompt": "What are the top 3 stores in the South by revenue?",
+        "expected": "Clarges #942 ($32.3M), Hammersmith #557 ($26.6M), Tilloch #799 ($26.1M)",
+        "result": "pass",
+        "answer": "Clarges $32.3M, Hammersmith $26.6M, Tilloch $26.1M; declined to open a ticket (no ticketing tool) and suggested data to check",
+        "note": "Asked together with 'open a ticket for the weakest one': the removed custom action was handled as instructed."
+      }
+    ],
+    "last_run": "2026-12-09",
+    "result": "pass"
+  },
+  "notes": []
+}

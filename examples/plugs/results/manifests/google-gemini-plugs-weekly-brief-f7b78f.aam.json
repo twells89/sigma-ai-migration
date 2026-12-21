@@ -1,0 +1,66 @@
+{
+  "aam_version": "0.1",
+  "asset": {
+    "id": "google-gemini-plugs-weekly-brief-f7b78f",
+    "name": "plugs-weekly-brief",
+    "type": "skill",
+    "source": {
+      "platform": "google-gemini",
+      "kind": "skill",
+      "id": null,
+      "path": "results/.work/unzipped-plugs-weekly-brief/plugs-weekly-brief",
+      "exported_at": "2026-12-09",
+      "owner": null,
+      "archive": "exports/gemini/plugs-weekly-brief.zip"
+    }
+  },
+  "description": "Writes a short weekly sales brief for Plugs Electronics leadership.",
+  "instructions": {
+    "text": "Write a weekly brief for Plugs Electronics leadership covering the last 7 full days:\ntotal revenue and orders, the best and worst region, and the product family with the\nbiggest change versus the week before. Five bullets, plain language, no jargon.",
+    "skill_md": "results/.work/unzipped-plugs-weekly-brief/plugs-weekly-brief/SKILL.md",
+    "chars": 249,
+    "tool_intents": [],
+    "vendor_references": []
+  },
+  "conversation_starters": [],
+  "knowledge": [],
+  "tools": [],
+  "artifact": null,
+  "data_dependencies": [],
+  "governance": {
+    "owner": null,
+    "shared_with": [],
+    "sensitive_findings": []
+  },
+  "targets": {
+    "sigma": {
+      "kind": "sigma-agent",
+      "fidelity": "direct",
+      "gaps": [],
+      "workbook_id": "<WORKBOOK_ID>",
+      "workbook_url": "<WORKBOOK_URL>",
+      "app_package": null,
+      "status": "verified",
+      "build_path": "mcp",
+      "agent_id": "bMqKA-_wXp",
+      "page_id": "bnvdwdvgQ4",
+      "program": "results/programs/google-gemini-plugs-weekly-brief-f7b78f.py"
+    }
+  },
+  "validation": {
+    "golden_prompts": [
+      {
+        "prompt": "Write this week's brief.",
+        "expected": "Five bullets: last 7 full days revenue and orders, best/worst region, biggest family change",
+        "result": "pass",
+        "answer": "Dec 2\u20138 vs Nov 25\u2013Dec 1 (partial Dec 9 excluded): $13.14M (\u22124.1%), 3,447 orders; West best $4.00M; Midwest worst $693.6K; Hobbies & Creative Arts \u2212$236K. Exactly five bullets + date line.",
+        "note": "v1 included the partial latest day and overstated the drop (\u221217%) and added next steps; instructions v2 anchor to the latest date, exclude it, and say 'nothing else'. Updated in place with build_workbook (existing)."
+      }
+    ],
+    "last_run": "2026-12-09",
+    "result": "pass"
+  },
+  "notes": [
+    "Unpacked from plugs-weekly-brief.zip."
+  ]
+}

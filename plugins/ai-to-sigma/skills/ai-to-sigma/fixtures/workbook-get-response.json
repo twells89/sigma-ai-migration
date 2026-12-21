@@ -1,0 +1,22 @@
+{
+  "workbookId": "00000000-0000-4000-8000-000000000001",
+  "name": "Plugs Store Ops Coach",
+  "documentVersion": 3,
+  "contents": {
+    "schemaVersion": 1,
+    "kind": "workbook",
+    "elements": [
+      {"id": "u0l0oBNsZ6", "kind": "table",
+       "source": {"kind": "warehouse-table", "connectionId": "conn-1", "path": ["RETAIL", "PLUGS_ELECTRONICS", "PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA"]},
+       "columns": [{"id": "c-store", "formula": "[PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA/STORE_NAME]"}]},
+      {"id": "1CtHHmTKvj", "kind": "chat", "agentId": "wtE9x0i9vE"}
+    ],
+    "pages": [{"id": "YnPqz3Z1FO", "name": "Plugs Store Ops Coach"}],
+    "agents": [
+      {"id": "wtE9x0i9vE", "name": "Plugs Store Ops Coach",
+       "instructions": "You are Plugs Store Ops Coach.\n## Data available in Sigma\n- @dataSource(\"u0l0oBNsZ6\"): Plugs order lines",
+       "dataSources": [{"kind": "table", "elementId": "u0l0oBNsZ6"}]}
+    ],
+    "layout": "<Page id=\"YnPqz3Z1FO\"/>"
+  }
+}

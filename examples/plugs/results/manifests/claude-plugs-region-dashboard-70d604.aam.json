@@ -1,0 +1,168 @@
+{
+  "aam_version": "0.1",
+  "asset": {
+    "id": "claude-plugs-region-dashboard-70d604",
+    "name": "plugs-region-dashboard",
+    "type": "artifact-dashboard",
+    "source": {
+      "platform": "claude",
+      "kind": "chat-artifact",
+      "id": null,
+      "path": "exports/claude/artifacts/plugs-region-dashboard.jsx",
+      "exported_at": "2026-12-09",
+      "owner": null,
+      "archive": null
+    }
+  },
+  "description": "",
+  "instructions": {
+    "text": "",
+    "skill_md": null,
+    "chars": 0,
+    "tool_intents": [],
+    "vendor_references": []
+  },
+  "conversation_starters": [],
+  "knowledge": [],
+  "tools": [],
+  "artifact": {
+    "framework": "react",
+    "chart_libs": [
+      "recharts"
+    ],
+    "input_signals": 0,
+    "network_calls": 0,
+    "hardcoded_datasets": [
+      {
+        "name": "regionSales",
+        "rows": 5,
+        "columns": [
+          "region",
+          "revenue",
+          "profit",
+          "orders"
+        ],
+        "numeric_columns": [
+          "revenue",
+          "profit",
+          "orders"
+        ]
+      },
+      {
+        "name": "topBrands",
+        "rows": 5,
+        "columns": [
+          "brand",
+          "revenue"
+        ],
+        "numeric_columns": [
+          "revenue"
+        ]
+      }
+    ],
+    "charts": [
+      {
+        "library": "recharts",
+        "type": "bar",
+        "data": "regionSales",
+        "x": "region",
+        "y": [
+          "revenue",
+          "profit"
+        ]
+      },
+      {
+        "library": "recharts",
+        "type": "bar",
+        "data": "topBrands",
+        "x": null,
+        "y": [
+          "revenue"
+        ]
+      }
+    ],
+    "bytes": 1784,
+    "kind": "artifact-dashboard"
+  },
+  "data_dependencies": [
+    {
+      "kind": "live",
+      "connection": "<SAMPLE_DATABASE_CONNECTION_ID>",
+      "path": [
+        "RETAIL",
+        "PLUGS_ELECTRONICS",
+        "PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA"
+      ],
+      "maps": {
+        "regionSales": {
+          "region": "STORE_REGION",
+          "revenue": "SUM(PRICE*QUANTITY)",
+          "profit": "SUM((PRICE-COST)*QUANTITY)"
+        },
+        "topBrands": {
+          "brand": "BRAND",
+          "revenue": "SUM(PRICE*QUANTITY), top 5"
+        }
+      }
+    }
+  ],
+  "governance": {
+    "owner": null,
+    "shared_with": [],
+    "sensitive_findings": []
+  },
+  "targets": {
+    "sigma": {
+      "kind": "sigma-workbook",
+      "fidelity": "partial",
+      "gaps": [
+        "2 hardcoded dataset(s) found; map each to a warehouse table or label the chart as a snapshot."
+      ],
+      "workbook_id": "<WORKBOOK_ID>",
+      "workbook_url": "<WORKBOOK_URL>",
+      "app_package": null,
+      "status": "verified",
+      "build_path": "mcp",
+      "page_id": "NMzyvMaa2D"
+    }
+  },
+  "validation": {
+    "golden_prompts": [],
+    "last_run": null,
+    "result": "pass",
+    "value_checks": [
+      {
+        "dataset": "regionSales",
+        "actual": "results/region-v1.csv",
+        "result": "pass",
+        "rows_only_in_sigma": []
+      },
+      {
+        "dataset": "topBrands",
+        "actual": "results/brands-v1.csv",
+        "result": "5 difference(s)",
+        "rows_only_in_sigma": []
+      },
+      {
+        "dataset": "topBrands",
+        "actual": "results/brands-v2.csv",
+        "result": "pass",
+        "rows_only_in_sigma": []
+      },
+      {
+        "dataset": "regionSales",
+        "actual": "results/demo/value-checks/region.csv",
+        "result": "pass",
+        "rows_only_in_sigma": []
+      },
+      {
+        "dataset": "topBrands",
+        "actual": "results/demo/value-checks/brands.csv",
+        "result": "pass",
+        "rows_only_in_sigma": []
+      }
+    ],
+    "note": "v1 brand chart summed a per-brand total over every order line (values ~1e14); compare-values caught all 5 brands; fixed with Max() over the grouping; v2 matches exactly. Region chart matched on first build; stacking changed to side-by-side to match the artifact."
+  },
+  "notes": []
+}

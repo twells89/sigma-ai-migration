@@ -1,0 +1,13 @@
+{
+  "datasets": {
+    "families": {
+      "table": "<SAMPLE_DATABASE_CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "columns": {
+        "family": "PRODUCT_FAMILY",
+        "revenue": "SUM(PRICE * QUANTITY) by PRODUCT_FAMILY",
+        "margin": "SUM((PRICE - COST) * QUANTITY) / SUM(PRICE * QUANTITY) by PRODUCT_FAMILY"
+      },
+      "note": "The artifact lists 6 of the 13 product families; the table has all 13."
+    }
+  }
+}

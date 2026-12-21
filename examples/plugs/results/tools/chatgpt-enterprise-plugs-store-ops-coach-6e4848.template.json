@@ -1,0 +1,7 @@
+[
+  {"toolId": "servicenow", "kind": "mcp-connector", "name": "ServiceNow tickets",
+   "connectorId": "<connector inode id: ask a Sigma admin to register the ServiceNow MCP server>"},
+  {"toolId": "store-playbook", "kind": "search-service",
+   "connectionId": "<connection id>", "path": ["<DB>", "<SCHEMA>", "<STORE_PLAYBOOK_SEARCH>"],
+   "description": "Search the store operations playbook (replaces store_playbook.pdf)"}
+]

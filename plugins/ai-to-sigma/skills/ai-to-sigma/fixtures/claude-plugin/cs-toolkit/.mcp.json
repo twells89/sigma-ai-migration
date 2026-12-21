@@ -1,0 +1,1 @@
+{"mcpServers": {"gong": {"type": "http", "url": "https://mcp.gong.example/mcp"}, "local-notes": {"command": "node", "args": ["notes.js"]}}}

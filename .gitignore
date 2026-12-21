@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+ai-migration/
+big-mig/
+.work/
+.DS_Store

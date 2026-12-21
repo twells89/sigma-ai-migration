@@ -1,0 +1,81 @@
+{
+  "_note": "Shape of a live GET /v2/workbooks/{id}?includeContents=true (production, 2026-12-09) with the three tool kinds the run confirmed. IDs are placeholders.",
+  "workbookId": "wb-tools",
+  "name": "Agent with tools",
+  "documentVersion": 3,
+  "warnings": [
+    {
+      "summary": "Dropping series style on element `el-1`: not yet supported by the API."
+    }
+  ],
+  "contents": {
+    "schemaVersion": 1,
+    "kind": "workbook",
+    "elements": [
+      {
+        "id": "tbl",
+        "kind": "table"
+      },
+      {
+        "id": "chat",
+        "kind": "chat",
+        "agentId": "ag-1"
+      }
+    ],
+    "pages": [
+      {
+        "id": "pg",
+        "name": "Main"
+      }
+    ],
+    "layout": "",
+    "agents": [
+      {
+        "id": "ag-1",
+        "name": "Ops agent",
+        "instructions": "x",
+        "dataSources": [
+          {
+            "kind": "table",
+            "elementId": "tbl"
+          }
+        ],
+        "tools": [
+          {
+            "toolId": "t1",
+            "kind": "action",
+            "name": "Filter to a region",
+            "description": "d",
+            "steps": [
+              {
+                "kind": "effect",
+                "effect": "set-control-value",
+                "control": "store-region",
+                "value": {
+                  "type": "agent-input",
+                  "inputName": "region"
+                }
+              }
+            ]
+          },
+          {
+            "toolId": "t2",
+            "kind": "mcp-connector",
+            "connectorId": "conn-inode-1",
+            "name": "GitHub"
+          },
+          {
+            "toolId": "t3",
+            "kind": "warehouse-agent",
+            "connectionId": "conn-1",
+            "path": [
+              "DB",
+              "SCHEMA",
+              "CORTEX_AGENT"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

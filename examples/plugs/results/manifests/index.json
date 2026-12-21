@@ -1,0 +1,74 @@
+[
+  {
+    "id": "chatgpt-enterprise-plugs-store-ops-coach-6e4848",
+    "name": "Plugs Store Ops Coach",
+    "type": "agent",
+    "platform": "chatgpt-enterprise",
+    "kind": "custom-gpt",
+    "target": "sigma-agent",
+    "fidelity": "partial",
+    "gaps": 4,
+    "sensitive": 0,
+    "manifest": "results/manifests/chatgpt-enterprise-plugs-store-ops-coach-6e4848.aam.json"
+  },
+  {
+    "id": "claude-plugs-promo-planner-195c73",
+    "name": "plugs-promo-planner",
+    "type": "artifact-app",
+    "platform": "claude",
+    "kind": "chat-artifact",
+    "target": "app-package",
+    "fidelity": "assisted",
+    "gaps": 2,
+    "sensitive": 0,
+    "manifest": "results/manifests/claude-plugs-promo-planner-195c73.aam.json"
+  },
+  {
+    "id": "claude-plugs-region-dashboard-70d604",
+    "name": "plugs-region-dashboard",
+    "type": "artifact-dashboard",
+    "platform": "claude",
+    "kind": "chat-artifact",
+    "target": "sigma-workbook",
+    "fidelity": "partial",
+    "gaps": 1,
+    "sensitive": 0,
+    "manifest": "results/manifests/claude-plugs-region-dashboard-70d604.aam.json"
+  },
+  {
+    "id": "claude-plugs-sales-analyst-fd554d",
+    "name": "plugs-sales-analyst",
+    "type": "skill",
+    "platform": "claude",
+    "kind": "skill",
+    "target": "sigma-agent",
+    "fidelity": "partial",
+    "gaps": 1,
+    "sensitive": 0,
+    "manifest": "results/manifests/claude-plugs-sales-analyst-fd554d.aam.json"
+  },
+  {
+    "id": "microsoft-copilot-plugs-brand-advisor-3fc641",
+    "name": "Plugs Brand Advisor",
+    "type": "agent",
+    "platform": "microsoft-copilot",
+    "kind": "declarative-agent",
+    "target": "sigma-agent",
+    "fidelity": "partial",
+    "gaps": 1,
+    "sensitive": 0,
+    "manifest": "results/manifests/microsoft-copilot-plugs-brand-advisor-3fc641.aam.json"
+  },
+  {
+    "id": "google-gemini-plugs-weekly-brief-f7b78f",
+    "name": "plugs-weekly-brief",
+    "type": "skill",
+    "platform": "google-gemini",
+    "kind": "skill",
+    "target": "sigma-agent",
+    "fidelity": "direct",
+    "gaps": 0,
+    "sensitive": 0,
+    "manifest": "results/manifests/google-gemini-plugs-weekly-brief-f7b78f.aam.json"
+  }
+]
