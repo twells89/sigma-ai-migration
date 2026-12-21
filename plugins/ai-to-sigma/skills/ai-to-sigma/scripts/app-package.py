@@ -185,7 +185,11 @@ def main() -> int:
     zpath = out.parent / (out.name + ".zip")
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in sorted(out.iterdir()):
-            zf.write(f, f.name)
+            # fixed timestamp and mode, so the same package gives the same zip bytes
+            info = zipfile.ZipInfo(f.name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, f.read_bytes())
 
     t = m["targets"]["sigma"]
     t["app_package"] = str(zpath.resolve())

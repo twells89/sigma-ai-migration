@@ -542,6 +542,7 @@ class Asset:
     sensitive: list[dict[str, Any]] = field(default_factory=list)
     extra_gaps: list[str] = field(default_factory=list)
     origin: str | None = None      # archive the asset was unpacked from, if any
+    id_key: str | None = None      # "<archive>!<member path>" for unpacked assets, so ids don't follow --workdir
 
     def __post_init__(self):
         # Export configs are untrusted: a name or instructions may be a number, list or null.
@@ -556,7 +557,7 @@ class Asset:
         intents = extract_tool_intents(text) if self.type in ("agent", "skill") else []
         target, fidelity, gaps = assess_target(self, intents)
         aid = slug(f"{self.platform}-{self.name}")
-        digest = hashlib.sha1(self.path.encode()).hexdigest()[:6]
+        digest = hashlib.sha1((self.id_key or self.path).encode()).hexdigest()[:6]
         return {
             "aam_version": AAM_VERSION,
             "asset": {
@@ -1190,11 +1191,15 @@ def read_any(path: Path, workdir: Path, _depth: int = 0, _budget: dict | None = 
         except (zipfile.BadZipFile, zlib.error, OSError, EOFError, ValueError) as e:
             return _unreadable(path, f"not a readable zip archive ({type(e).__name__}).")
         found = read_any(dest, workdir, _depth + 1, budget)
+        prefix = str(dest_r) + os.sep
         for a in found:
+            inner = a.id_key or a.path
+            if inner.startswith(prefix):  # name the asset by archive + member, not the scratch folder
+                a.id_key = str(path) + "!" + inner[len(prefix):].replace(os.sep, "/")
             a.notes.append(f"Unpacked from {path.name}.")
             if skipped:
                 a.notes.append(f"{len(skipped)} archive member(s) could not be unpacked: {'; '.join(skipped[:5])}.")
-            a.origin = a.origin or str(path)
+            a.origin = str(path)  # the outermost archive: the file the user actually has
         if skipped and not found:
             return _unreadable(path, f"{len(skipped)} archive member(s) could not be unpacked: {'; '.join(skipped[:5])}.")
         return found
