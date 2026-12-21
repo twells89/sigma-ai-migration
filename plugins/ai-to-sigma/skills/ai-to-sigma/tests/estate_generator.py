@@ -42,7 +42,8 @@ DOC_WAVE = {
     "studio_plain": 1, "studio_topics": 3, "studio_actions": 2,
     "gem_plain": 1, "gem_csv": 2, "gem_web_text": 2, "gem_data": 1, "gem_a2a": 9,
 }
-# Docs say a connector / tool remap is Wave 2 and Copilot topics are Wave 3; assess.py disagrees.
+# Docs say a connector / tool remap is Wave 2 and Copilot topics are Wave 3. Before the round-1 fixes
+# assess.py disagreed on these categories; the test_bug_* tests in test_assessment_scale.py guard them.
 DIVERGENT = {
     "gpt_python": "review-status tool (code interpreter) does not downgrade fidelity",
     "decl_code": "review-status capability (CodeInterpreter) does not downgrade fidelity",

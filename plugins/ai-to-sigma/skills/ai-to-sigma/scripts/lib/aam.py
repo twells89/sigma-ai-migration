@@ -911,8 +911,9 @@ def read_declarative_agent(data: dict, path: Path, bundle_dir: Path | None) -> A
         nm = cap.get("name") if isinstance(cap, dict) else str(cap)
         scope = {k: v for k, v in cap.items() if k != "name"} if isinstance(cap, dict) else {}
         if nm == "EmbeddedKnowledge":
-            for f in scope.get("files", []) or []:
-                fname = f.get("file") if isinstance(f, dict) else str(f)
+            files = scope.get("files") or []
+            for f in (files if isinstance(files, list) else [files]):
+                fname = as_text(f.get("file") if isinstance(f, dict) else f)
                 if fname:
                     p = _inside(bundle_dir, fname) if bundle_dir else None
                     item = classify_knowledge(p or Path(fname), fname)
@@ -982,7 +983,7 @@ def _settings_instructions(text: str) -> str:
     parts = []
     for m in re.finditer(r"^(\s*)(?:- )?(?:kind: \w+\s*\n\s*)?value:\s*[|>][-+]?\s*\n((?:\1\s+.*\n?|\s*\n)+)",
                          text[seg:], flags=re.M):
-        parts.append(re.sub(r"^\s+", "", m.group(2), flags=re.M).strip())
+        parts.append(re.sub(r"^[ \t]+", "", m.group(2), flags=re.M).strip())
     return "\n\n".join(p for p in parts if p)
 
 
@@ -996,7 +997,7 @@ def read_copilot_studio(path: Path) -> Asset:
         instr = ""
     if not instr:
         m = re.search(r"^\s*instructions:\s*[|>][-+]?\s*\n((?:\s{2,}.*\n?)+)", text, flags=re.M)
-        instr = re.sub(r"^\s+", "", m.group(1), flags=re.M) if m else ""
+        instr = re.sub(r"^[ \t]+", "", m.group(1), flags=re.M) if m else ""
     if not instr and path.name.startswith("settings."):
         instr = _settings_instructions(text)
     root = path.parent
@@ -1150,9 +1151,10 @@ def _unreadable(path: Path, why: str) -> list[Asset]:
 def read_any(path: Path, workdir: Path, _depth: int = 0, _budget: dict | None = None) -> list[Asset]:
     """Read one file or folder and return every asset found in it.
 
-    _budget counts bytes and members unpacked across nested archives, so the zip limits
-    hold for a whole read, not per archive."""
-    budget = _budget if _budget is not None else {"bytes": 0, "members": 0}
+    _budget counts bytes and members unpacked by one top-level archive and every archive nested
+    in it, so nesting can't multiply the zip limits. Sibling archives in an export each get
+    their own budget."""
+    budget = _budget if (_budget is not None and _depth > 0) else {"bytes": 0, "members": 0}
     path = path.resolve()
     if path.is_file() and path.suffix.lower() == ".zip":
         if _depth >= ZIP_MAX_DEPTH:
@@ -1292,10 +1294,9 @@ def read_paths(paths: list[str], workdir: str | None = None) -> list[dict[str, A
     wd = Path(workdir or tempfile.mkdtemp(prefix="aam-"))
     wd.mkdir(parents=True, exist_ok=True)
     manifests = []
-    budget = {"bytes": 0, "members": 0}
     for p in paths:
         root = Path(p).resolve()
-        for a in read_any(root, wd, 0, budget):
+        for a in read_any(root, wd):
             if a.platform in ("agent-skills", "unknown"):
                 a.platform = _platform_from_path(Path(a.origin or a.path), root)
             elif a.kind == "custom-gpt":

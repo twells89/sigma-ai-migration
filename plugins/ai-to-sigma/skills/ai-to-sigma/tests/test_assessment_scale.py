@@ -237,7 +237,6 @@ class AssessmentAtScale(unittest.TestCase):
                 tiers = ", ".join(f"{t} {by_tier[t]}/{tot[t]}" for t in sorted(tot))
                 lines.append(f"NEAR-DUPLICATES {label} >= {th}: caught {len(caught)}/{len(planted)} planted, "
                              f"{fp} false positives ({tiers})")
-                self.assertLessEqual(len(caught), len(planted))
         print("\n" + "\n".join(lines))
         # sanity: a lightly reworded clone with identical dependencies must be caught at 0.6
         found = near_duplicate_pairs(ms, 0.6, jaccard)

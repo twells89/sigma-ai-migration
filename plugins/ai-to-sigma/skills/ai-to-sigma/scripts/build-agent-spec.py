@@ -128,7 +128,7 @@ def main() -> int:
     agent = {
         "id": agent_id,
         "name": name,
-        "description": (m.get("description") or f"Migrated from {m['asset']['source']['platform']} "
+        "description": (aam.as_text(m.get("description")) or f"Migrated from {m['asset']['source']['platform']} "
                         f"{m['asset']['source']['kind']}")[:500],
         "instructions": instructions + sigma_block,
         "dataSources": data_sources,

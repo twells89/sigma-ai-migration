@@ -77,7 +77,7 @@ def main() -> int:
     if "{{" in instructions:
         instructions = instructions.replace("{{", "{ {").replace("}}", "} }")
         print("NOTE: '{{' in instructions escaped so it isn't read as a chip.", file=sys.stderr)
-    desc = a.description or (m.get("description") or "")[:240] or \
+    desc = a.description or aam.as_text(m.get("description"))[:240] or \
         f"Migrated from {m['asset']['source']['platform']} {m['asset']['source']['kind']}"
 
     lines = [
