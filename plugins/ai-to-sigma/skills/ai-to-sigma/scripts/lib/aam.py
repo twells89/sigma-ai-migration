@@ -257,7 +257,7 @@ def find_hardcoded_datasets(src: str) -> list[dict[str, Any]]:
         keys = []
         if first:
             keys = [k.strip("\"'") for k in re.findall(r"([A-Za-z_$][\w$]*|\"[^\"]+\"|'[^']+')\s*:", first.group(1))]
-        rows = len(re.findall(r"\{", literal))
+        rows = len(_split_top_objects(literal))
         numeric_cols = []
         if first:
             for k, v in re.findall(r"([A-Za-z_$][\w$]*|\"[^\"]+\"|'[^']+')\s*:\s*(-?[\d.]+)", first.group(1)):

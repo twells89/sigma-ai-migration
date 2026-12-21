@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -146,13 +147,16 @@ def main() -> int:
     # Same brief with the files pasted in, for when files can't be uploaded (or the uploader
     # refuses .jsx): paste this one prompt and attach the mapped tables as data sources.
     lang = {"react": "jsx", "html": "html"}.get(art.get("framework", ""), "")
+    mapping_text = json.dumps(mapping, indent=2)
+    # A fence longer than any backtick run inside, so a ``` in the source can't close it early.
+    fence = "`" * max([3] + [len(r) + 1 for r in re.findall(r"`{3,}", text + mapping_text)])
     inline = (prompt.replace("Rebuild the attached app", "Rebuild the app below")
                     .replace("The attached source has", "The source below has")
                     .replace("Use the attached source", "Use the source below")
                     .replace("(full mapping in `data-mapping.json`)", "(full mapping below)")
-              + "\n\n## Data mapping (data-mapping.json)\n```json\n" + json.dumps(mapping, indent=2)
-              + "\n```\n\n## Original source (" + src.name + ", sample data only)\n```" + lang + "\n"
-              + text.rstrip() + "\n```\n")
+              + "\n\n## Data mapping (data-mapping.json)\n" + fence + "json\n" + mapping_text
+              + "\n" + fence + "\n\n## Original source (" + src.name + ", sample data only)\n" + fence + lang + "\n"
+              + text.rstrip() + "\n" + fence + "\n")
     (out / "prompt-inline.md").write_text(inline)
 
     readme = [f"# App package: {m['asset']['name']}", "",
@@ -174,7 +178,7 @@ def main() -> int:
                   "as the brief for a manual Sigma data app build.")
     (out / "README.md").write_text("\n".join(readme) + "\n")
 
-    zpath = out.with_suffix(".zip")
+    zpath = out.parent / (out.name + ".zip")
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in sorted(out.iterdir()):
             zf.write(f, f.name)

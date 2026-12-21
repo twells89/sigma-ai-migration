@@ -1,0 +1,9 @@
+{
+  "datasets": {
+    "tickets": {
+      "table": "<CONNECTION_ID>:DB.SCHEMA.SUPPORT_TICKETS",
+      "columns": {"ticketId": "TICKET_ID", "product": "PRODUCT", "priority": "PRIORITY", "subject": "SUBJECT", "opened": "OPENED"}
+    }
+  },
+  "writeback": {"connectionId": "<WRITEBACK_CONNECTION_ID>", "schema": "WRITEBACK_DB.SUPPORT"}
+}
