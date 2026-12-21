@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+<script src="https://cdn.example.invalid/chart.js@4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<canvas id="c1"></canvas><canvas id="c2"></canvas>
+<script>
+const regionOrders = [
+  { region: "West", orders: 180505, units: 402100 },
+  { region: "South", orders: 150525, units: 331250 },
+  { region: "Southwest", orders: 101468, units: 220980 },
+  { region: "East", orders: 127787, units: 280400 },
+  { region: "Midwest", orders: 157462, units: 349700 },
+];
+new Chart(document.getElementById("c1"), {
+  type: "bar",
+  data: { labels: regionOrders.map(r => r.region), datasets: [{ label: "Orders", data: regionOrders.map(r => r.orders) }] },
+});
+new Chart(document.getElementById("c2"), {
+  type: "doughnut",
+  data: { labels: regionOrders.map(r => r.region), datasets: [{ label: "Units", data: regionOrders.map(r => r.units) }] },
+});
+</script>
+</body>
+</html>

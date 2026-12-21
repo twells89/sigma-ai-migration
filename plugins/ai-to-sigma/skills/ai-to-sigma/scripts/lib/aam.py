@@ -252,6 +252,7 @@ def find_hardcoded_datasets(src: str) -> list[dict[str, Any]]:
         literal = src[start:end]
         prefix = src[max(0, start - 80):start]
         nm = re.search(r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*$", prefix) or \
+             re.search(r"\[\s*([A-Za-z_$][\w$]*)\s*(?:,\s*[A-Za-z_$][\w$]*\s*)?\]\s*=\s*(?:React\.)?useState\(\s*$", prefix) or \
              re.search(r"([A-Za-z_$][\w$]*)\s*[:=]\s*$", prefix)
         first = re.search(r"\{([^{}]*)\}", literal, flags=re.S)
         keys = []
@@ -312,13 +313,23 @@ def find_charts(src: str) -> list[dict[str, Any]]:
     charts = []
     for m in RECHARTS_RE.finditer(src):
         ctype, attrs, inner = m.group(1).lower(), m.group(2), m.group(3)
-        data = re.search(r"data=\{([A-Za-z_$][\w$.]*)\}", attrs)
-        x = re.search(r"<XAxis[^>]*dataKey=[\"']([^\"']+)", inner)
+        # data sits on the chart tag, or on the series (<Pie data>, <Scatter data>)
+        data = re.search(r"\bdata=\{([A-Za-z_$][\w$.]*)\}", attrs) or \
+            re.search(r"<(?:Pie|Scatter|Line|Area|Bar|Radar)\b[^>]*?\bdata=\{([A-Za-z_$][\w$.]*)\}", inner)
+        xaxis = re.search(r"<XAxis\b[^>]*dataKey=[\"']([^\"']+)", inner)
+        yaxis = re.search(r"<YAxis\b[^>]*dataKey=[\"']([^\"']+)", inner)
+        angle = re.search(r"<PolarAngleAxis\b[^>]*dataKey=[\"']([^\"']+)", inner)
         ys = re.findall(r"<(?:Bar|Line|Area|Scatter|Radar)\b[^>]*dataKey=[\"']([^\"']+)", inner)
         pie = re.findall(r"<Pie\b[^>]*dataKey=[\"']([^\"']+)[^>]*nameKey=[\"']([^\"']+)", inner)
+        if ctype == "scatter":
+            x = xaxis.group(1) if xaxis else None
+            ys = ys or ([yaxis.group(1)] if yaxis else [])
+        else:
+            # vertical layouts keep the category on the Y axis; radar charts on the angle axis
+            axis = xaxis or yaxis or angle
+            x = axis.group(1) if axis else (pie[0][1] if pie else None)
         charts.append({"library": "recharts", "type": ctype, "data": data.group(1) if data else None,
-                       "x": x.group(1) if x else (pie[0][1] if pie else None),
-                       "y": ys or ([pie[0][0]] if pie else [])})
+                       "x": x, "y": ys or ([pie[0][0]] if pie else [])})
     for t in re.findall(r"type:\s*['\"](bar|line|pie|doughnut|scatter|area|radar)['\"]", src):
         charts.append({"library": "chart.js-or-similar", "type": t, "data": None, "x": None, "y": []})
     return charts

@@ -1,0 +1,11 @@
+-- dataset familyByRegion (pivoted: one column per product family)
+SELECT REGION AS region,
+       SUM(IFF(PRODUCT_FAMILY = 'Audio', REVENUE, 0)) AS audio,
+       SUM(IFF(PRODUCT_FAMILY = 'Video', REVENUE, 0)) AS video,
+       SUM(IFF(PRODUCT_FAMILY = 'Mobile', REVENUE, 0)) AS mobile
+FROM RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA
+GROUP BY 1 ORDER BY 1;
+-- dataset costVsRevenue
+SELECT REGION AS region, SUM(COST) AS cost, SUM(REVENUE) AS revenue
+FROM RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA
+GROUP BY 1 ORDER BY 1;

@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head><script src="https://cdn.example.invalid/plotly-2.js"></script></head>
+<body>
+<div id="p"></div>
+<script>
+const stages = [
+  { stage: "Quotes", count: 9200 },
+  { stage: "Orders", count: 6100 },
+  { stage: "Shipped", count: 5800 },
+  { stage: "Returned", count: 410 },
+];
+Plotly.newPlot("p", [{
+  x: stages.map(s => s.stage), y: stages.map(s => s.count), type: "bar"
+}]);
+</script>
+</body>
+</html>

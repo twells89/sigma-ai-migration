@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="https://cdn.example.invalid/d3@7/dist/d3.min.js"></script>
+</head>
+<body>
+<svg id="chart" width="600" height="300"></svg>
+<script>
+const topBrands = [
+  { name: "Samsung", value: 468410461.78 },
+  { name: "Apple", value: 258512132.31 },
+  { name: "Percussion", value: 140700199.48 },
+  { name: "LG", value: 140606573.21 },
+  { name: "Sony", value: 135612890.72 },
+];
+const x = d3.scaleBand().domain(topBrands.map(d => d.name)).range([0, 600]).padding(0.2);
+const y = d3.scaleLinear().domain([0, d3.max(topBrands, d => d.value)]).range([300, 0]);
+d3.select("#chart").selectAll("rect").data(topBrands).enter().append("rect")
+  .attr("x", d => x(d.name)).attr("y", d => y(d.value)).attr("width", x.bandwidth()).attr("height", d => 300 - y(d.value));
+</script>
+</body>
+</html>

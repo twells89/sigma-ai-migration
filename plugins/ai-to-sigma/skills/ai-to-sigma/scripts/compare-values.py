@@ -34,10 +34,17 @@ def load_rows(p: Path) -> list[dict]:
 
 
 def num(v):
+    """A number from a cell: drops thousands commas, a currency sign and a trailing %.
+    "20.8%" reads as 20.8 (not 0.208): map a Sigma ratio column with that in mind."""
     try:
-        return float(str(v).replace(",", "").replace("$", ""))
+        return float(str(v).strip().replace(",", "").replace("$", "").rstrip("%"))
     except (TypeError, ValueError):
         return None
+
+
+def is_empty(v) -> bool:
+    """A null in the source or an empty cell in Sigma's export."""
+    return v is None or str(v).strip().lower() in ("", "null", "none")
 
 
 def resolve_source(path: str, manifest: Path) -> Path:
@@ -77,7 +84,12 @@ def main() -> int:
     actual = load_rows(Path(args.actual))
     sk, ak = args.key.split("=", 1)
     pairs = [x.split("=", 1) for x in args.map]
-    amap = {str(r.get(ak)).strip().lower(): r for r in actual}
+    amap, dupes = {}, []
+    for r in actual:
+        k = str(r.get(ak)).strip().lower()
+        if k in amap:
+            dupes.append(k)
+        amap[k] = r
 
     rows, bad = [], 0
     for e in expected:
@@ -89,22 +101,28 @@ def main() -> int:
             continue
         for sf, ac in pairs:
             ev, av = num(e.get(sf)), num(a.get(ac))
-            ok = ev is not None and av is not None and (abs(ev - av) <= max(args.tolerance * abs(ev), 1e-6))
+            both_empty = is_empty(e.get(sf)) and is_empty(a.get(ac))
+            ok = both_empty or (ev is not None and av is not None
+                                and abs(ev - av) <= max(args.tolerance * abs(ev), 1e-6))
             bad += 0 if ok else 1
             rows.append((e.get(sk), sf, ev, av, "match" if ok else "DIFF"))
     extra = set(amap) - {str(e.get(sk)).strip().lower() for e in expected}
+    bad += len(extra) + len(dupes)
 
     print(f"{'KEY':<18} {'FIELD':<14} {'SOURCE':>14} {'SIGMA':>14}  RESULT")
     for r in rows:
         print(f"{str(r[0]):<18} {str(r[1]):<14} {str(r[2]):>14} {str(r[3]):>14}  {r[4]}")
     if extra:
         print(f"Rows only in Sigma: {', '.join(sorted(extra))}")
+    if dupes:
+        print(f"Keys repeated in Sigma (each repeat counts as a difference): {', '.join(sorted(set(dupes)))}")
     verdict = "pass" if bad == 0 else f"{bad} difference(s)"
     print(f"\nResult: {verdict}")
 
     v = m.setdefault("validation", {})
     v.setdefault("value_checks", []).append({"dataset": args.dataset, "actual": args.actual, "result": verdict,
-                                             "rows_only_in_sigma": sorted(extra)})
+                                             "rows_only_in_sigma": sorted(extra),
+                                             "keys_repeated_in_sigma": sorted(set(dupes))})
     mp.write_text(json.dumps(m, indent=2) + "\n")
     return 0 if bad == 0 else 1
 
