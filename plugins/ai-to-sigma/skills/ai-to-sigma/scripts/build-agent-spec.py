@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import aam  # noqa: E402
 import tools as toolslib  # noqa: E402
 
 
@@ -70,7 +71,7 @@ def main() -> int:
     if len(args.table) != len(args.columns):
         raise SystemExit("Pass one --columns for each --table.")
 
-    m = json.loads(Path(args.manifest).read_text())
+    m = aam.load_manifest(args.manifest)
     if m["targets"]["sigma"]["kind"] != "sigma-agent":
         raise SystemExit(f"Manifest target is {m['targets']['sigma']['kind']}, not sigma-agent.")
 
@@ -78,9 +79,9 @@ def main() -> int:
     agent_id = "ag-" + slug(name, 20)
 
     if args.instructions_file:
-        instructions = Path(args.instructions_file).read_text().strip()
+        instructions = aam.read_text_file(args.instructions_file).strip()
     else:
-        instructions = (m["instructions"]["text"] or "").strip()
+        instructions = aam.as_text((m.get("instructions") or {}).get("text")).strip()
         print("WARNING: using original instructions. Rewrite vendor/tool references before shipping "
               "(see refs/instruction-rewrite.md).", file=sys.stderr)
 
@@ -112,7 +113,7 @@ def main() -> int:
     )
     tool_list = []
     if args.tools_file:
-        tool_list, errs, warns = toolslib.validate_tools(json.loads(Path(args.tools_file).read_text()))
+        tool_list, errs, warns = toolslib.validate_tools(aam.load_json_file(args.tools_file, "tools file"))
         for w in warns:
             print(f"NOTE: {w}", file=sys.stderr)
         if errs:

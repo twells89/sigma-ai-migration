@@ -8,6 +8,7 @@ Nothing here executes source code, calls a network, or writes to Sigma.
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ import re
 import shutil
 import tempfile
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -29,6 +31,17 @@ AAM_VERSION = "0.1"
 def slug(text: str, max_len: int = 48) -> str:
     s = re.sub(r"[^a-zA-Z0-9]+", "-", (text or "asset").strip().lower()).strip("-")
     return (s or "asset")[:max_len]
+
+
+def as_text(v: Any) -> str:
+    """A config value as text: str as-is, a list of strings joined by lines, null/NaN as ''."""
+    if v is None or (isinstance(v, float) and v != v):
+        return ""
+    if isinstance(v, str):
+        return v
+    if isinstance(v, list) and all(isinstance(x, str) for x in v):
+        return "\n".join(v)
+    return str(v)
 
 
 def read_text(path: Path, limit: int = 2_000_000) -> str:
@@ -102,6 +115,38 @@ def load_yaml_loose(text: str) -> dict[str, Any]:
     return out
 
 
+def load_json_file(path: str | Path, what: str) -> Any:
+    """json.loads a file, or exit with a clear message (no traceback)."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8-sig", errors="replace"))
+    except OSError as e:
+        raise SystemExit(f"Can't read {what} {path}: {e.strerror or e}")
+    except ValueError as e:
+        raise SystemExit(f"{what.capitalize()} {path} is not valid JSON: {e}")
+
+
+def load_manifest(path: str | Path) -> dict[str, Any]:
+    """A manifest written by read-exports.py, with the keys the build scripts use, or a clear exit."""
+    m = load_json_file(path, "manifest")
+    ok = (isinstance(m, dict) and isinstance(m.get("asset"), dict) and isinstance(m["asset"].get("source"), dict)
+          and isinstance(m.get("targets"), dict) and isinstance(m["targets"].get("sigma"), dict)
+          and isinstance(m.get("instructions", {}), dict))
+    if not ok:
+        raise SystemExit(f"Manifest {path} doesn't have the AAM shape (asset, asset.source, targets.sigma). "
+                         "Check it with scripts/validate-manifest.py.")
+    for k in ("id", "name"):
+        m["asset"][k] = as_text(m["asset"].get(k)) or "asset"
+    return m
+
+
+def read_text_file(path: str | Path) -> str:
+    """A text file the user passed (instructions, ...): UTF-8, undecodable bytes replaced."""
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        raise SystemExit(f"Can't read {path}: {e.strerror or e}")
+
+
 # --------------------------------------------------------------------------
 # Classifiers
 # --------------------------------------------------------------------------
@@ -145,7 +190,8 @@ VENDOR_TERMS = (r"\b((?i:ChatGPT|GPT-[0-9o.]+|OpenAI|Claude|Anthropic|Copilot|Ge
                 r"|GPTs?|Bard|Gems?)\b")
 
 SENSITIVE_PATTERNS = {
-    "email_address": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    # the lookbehind starts a match only at the start of a run, keeping long tokens linear
+    "email_address": r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
     "phone_number": r"(?<!\d)(\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?!\d)",
     "us_ssn_like": r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)",
     "openai_key_like": r"\bsk-[A-Za-z0-9_-]{20,}",
@@ -318,14 +364,33 @@ def analyze_artifact(path: Path) -> dict[str, Any]:
     }
 
 
-RECHARTS_RE = re.compile(r"<(Bar|Line|Area|Pie|Scatter|Composed|Radar|Funnel)Chart\b([^>]*)>(.*?)</\1Chart>", re.S)
+RECHARTS_TYPES = ("Bar", "Line", "Area", "Pie", "Scatter", "Composed", "Radar", "Funnel")
+RECHARTS_OPEN_RE = re.compile(r"<(" + "|".join(RECHARTS_TYPES) + r")Chart\b([^>]*)>")
+
+
+def _recharts_blocks(src: str):
+    """(type, attrs, inner) for each <XChart ...>...</XChart>. Close tags are found by position
+    lookup, not a lazy regex, so many unclosed tags stay fast."""
+    closes = {t: [m.start() for m in re.finditer("</" + t + "Chart>", src)] for t in RECHARTS_TYPES}
+    pos = 0
+    while True:
+        m = RECHARTS_OPEN_RE.search(src, pos)
+        if not m:
+            return
+        lst = closes[m.group(1)]
+        i = bisect.bisect_left(lst, m.end())
+        if i == len(lst):
+            pos = m.end()
+            continue
+        yield m.group(1), m.group(2), src[m.end():lst[i]]
+        pos = lst[i] + len(m.group(1)) + 8
 
 
 def find_charts(src: str) -> list[dict[str, Any]]:
     """Best-effort chart inventory (Recharts JSX; chart.js/plotly by type only)."""
     charts = []
-    for m in RECHARTS_RE.finditer(src):
-        ctype, attrs, inner = m.group(1).lower(), m.group(2), m.group(3)
+    for ctype, attrs, inner in _recharts_blocks(src):
+        ctype = ctype.lower()
         # data sits on the chart tag, or on the series (<Pie data>, <Scatter data>)
         data = re.search(r"\bdata=\{([A-Za-z_$][\w$.]*)\}", attrs) or \
             re.search(r"<(?:Pie|Scatter|Line|Area|Bar|Radar)\b[^>]*?\bdata=\{([A-Za-z_$][\w$.]*)\}", inner)
@@ -478,6 +543,14 @@ class Asset:
     extra_gaps: list[str] = field(default_factory=list)
     origin: str | None = None      # archive the asset was unpacked from, if any
 
+    def __post_init__(self):
+        # Export configs are untrusted: a name or instructions may be a number, list or null.
+        self.name = as_text(self.name) or "asset"
+        self.instructions = as_text(self.instructions)
+        self.description = as_text(self.description)
+        self.owner = as_text(self.owner) or None
+        self.source_id = as_text(self.source_id) or None
+
     def to_manifest(self) -> dict[str, Any]:
         text = "\n".join([self.instructions, self.description])
         intents = extract_tool_intents(text) if self.type in ("agent", "skill") else []
@@ -605,6 +678,11 @@ def assess_target(a: Asset, intents: list[dict[str, str]]) -> tuple[str, str, li
 # Readers
 # --------------------------------------------------------------------------
 
+def _real_file(p: Path) -> bool:
+    """A regular file that is not a symlink (links can point outside the export)."""
+    return p.is_file() and not p.is_symlink()
+
+
 def _knowledge_from_dir(root: Path, exclude: set[Path]) -> list[dict[str, Any]]:
     items = []
     for p in sorted(root.rglob("*")):
@@ -637,10 +715,12 @@ def read_skill_dir(d: Path, platform: str = "agent-skills", kind: str = "skill",
 def _mcp_tools(plugin_dir: Path) -> list[dict[str, Any]]:
     tools = []
     for cand in [plugin_dir / ".mcp.json", plugin_dir / "mcp.json"]:
-        if cand.exists():
+        if _real_file(cand):
             try:
                 data = json.loads(read_text(cand))
             except Exception:
+                continue
+            if not isinstance(data, dict):
                 continue
             servers = data.get("mcpServers", data)
             if isinstance(servers, dict):
@@ -665,10 +745,12 @@ def read_plugin_dir(d: Path) -> list[Asset]:
     platform = "agent-skills"
     for rel, plat in [(".claude-plugin/plugin.json", "claude"), (".codex-plugin/plugin.json", "chatgpt-enterprise"),
                       ("plugin.json", "agent-skills")]:
-        if (d / rel).exists():
+        if _real_file(d / rel):
             try:
                 manifest = json.loads(read_text(d / rel))
             except Exception:
+                manifest = {}
+            if not isinstance(manifest, dict):
                 manifest = {}
             platform = plat
             break
@@ -714,7 +796,8 @@ def read_custom_gpt(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
     name = _first(cfg, "name", "display_name", "title", default=path.stem)
     instr = _first(cfg, "instructions", "prompt", "system_prompt", default="")
     starters = _first(cfg, "conversation_starters", "prompt_starters", "starters", default=[]) or []
-    starters = [s if isinstance(s, str) else (s.get("text") or s.get("title") or "") for s in starters]
+    starters = [s if isinstance(s, str) else as_text(s.get("text") or s.get("title")) for s in
+                (starters if isinstance(starters, list) else []) if isinstance(s, (str, dict))]
     a = Asset(name=name, type="agent", platform="chatgpt-enterprise", kind="custom-gpt", path=str(path),
               instructions=instr, description=_first(cfg, "description", default=""),
               conversation_starters=[s for s in starters if s],
@@ -722,17 +805,24 @@ def read_custom_gpt(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
               source_id=_first(cfg, "id", "gizmo_id", default=None))
     shared = _first(cfg, "shared_with", "recipients", "sharing", default=[])
     if isinstance(shared, list):
-        a.shared_with = [s if isinstance(s, str) else (s.get("email") or s.get("name") or str(s)) for s in shared]
+        a.shared_with = [s if isinstance(s, str) else as_text(s.get("email") or s.get("name") or s)
+                         for s in shared if isinstance(s, str) or (isinstance(s, dict) and s)]
     elif isinstance(shared, str) and shared:
         a.shared_with = [shared]  # a scope such as "workspace" or "link"
     for f in _first(cfg, "files", "knowledge_files", default=[]) or []:
-        fname = f if isinstance(f, str) else (f.get("name") or f.get("filename") or f.get("id"))
+        if not isinstance(f, (str, dict)):
+            continue
+        fname = f if isinstance(f, str) else as_text(f.get("name") or f.get("filename") or f.get("id"))
+        if not fname:
+            continue
         p = (bundle_dir / fname) if bundle_dir and fname else Path(str(fname))
         item = classify_knowledge(p, str(fname))
         if not p.exists():
             item["note"] = "listed in config; file content not in export — download it separately"
         a.knowledge.append(item)
     for t in _first(cfg, "tools", "capabilities", default=[]) or []:
+        if not isinstance(t, (str, dict)):
+            continue
         tname = t if isinstance(t, str) else (t.get("type") or t.get("name"))
         if not tname:
             continue
@@ -748,7 +838,9 @@ def read_custom_gpt(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
                             "reason": "no image generation in Sigma agents"})
     spec_files = set()
     for act in _first(cfg, "actions", "custom_actions", default=[]) or []:
-        aname = act if isinstance(act, str) else (act.get("name") or act.get("title") or act.get("domain") or "action")
+        if not isinstance(act, (str, dict)):
+            continue
+        aname = act if isinstance(act, str) else as_text(act.get("name") or act.get("title") or act.get("domain") or "action")
         tool = {"name": aname, "protocol": "openapi", "status": "gap",
                 "reason": "GPT custom actions do not transfer; rebuild as an MCP connector or Sigma API action",
                 "sigma_target": "MCP connector / Call API action"}
@@ -772,25 +864,33 @@ def read_custom_gpt(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
         for extra in _knowledge_from_dir(bundle_dir, {path}):
             if extra["file"] not in listed:
                 a.knowledge.append(extra)
-    a.sensitive = scan_sensitive(instr)
+    a.sensitive = scan_sensitive(a.instructions)
     return a
+
+
+def _exists(p: Path) -> bool:
+    try:
+        return p.exists()
+    except (OSError, ValueError):
+        return False
 
 
 def _inside(base: Path, rel: str) -> Path | None:
     """The file rel under base, or None if it escapes base, is a link, or isn't a file."""
-    p = base / rel
     try:
+        p = base / rel
         r = p.resolve()
         b = base.resolve()
-    except OSError:
-        return None
-    if p.is_symlink() or not r.is_file() or b not in r.parents:
+        if p.is_symlink() or not r.is_file() or b not in r.parents:
+            return None
+    except (OSError, ValueError):  # name too long, NUL in name, ...
         return None
     return r
 
 
 def read_declarative_agent(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
-    starters = [s.get("text") or s.get("title") for s in data.get("conversation_starters", []) if isinstance(s, dict)]
+    starters = [as_text(s.get("text") or s.get("title")) for s in (data.get("conversation_starters") or [])
+                if isinstance(s, dict)]
     a = Asset(name=data.get("name", path.stem), type="agent", platform="microsoft-copilot", kind="declarative-agent",
               path=str(path), instructions=data.get("instructions", "") or "",
               description=data.get("description", ""), conversation_starters=[s for s in starters if s])
@@ -800,7 +900,7 @@ def read_declarative_agent(data: dict, path: Path, bundle_dir: Path | None) -> A
         if target is not None:
             a.instructions = read_text(target)
             a.notes.append(f"Instructions loaded from {ref.group(1)}.")
-        elif ref and bundle_dir and (bundle_dir / ref.group(1)).exists():
+        elif ref and bundle_dir and _exists(bundle_dir / ref.group(1)):
             a.instructions = ""
             a.notes.append("Instructions reference a file outside the export (or a link); not read.")
         else:
@@ -853,7 +953,11 @@ def read_declarative_agent(data: dict, path: Path, bundle_dir: Path | None) -> A
         if data.get(key):
             a.notes.append(f"Agent setting '{key}' does not migrate: {json.dumps(data[key], sort_keys=True)[:300]}")
     for act in data.get("actions", []) or []:
-        a.tools.append({"name": act.get("id", "action"), "protocol": "openapi-plugin", "status": "gap",
+        if isinstance(act, str):
+            act = {"id": act}
+        if not isinstance(act, dict):
+            continue
+        a.tools.append({"name": as_text(act.get("id", "action")), "protocol": "openapi-plugin", "status": "gap",
                         "reason": "Copilot API plugin; rebuild as an MCP connector or Sigma API action",
                         "file": act.get("file")})
     for sk in data.get("agent_skills", []) or []:
@@ -929,7 +1033,7 @@ def read_copilot_studio(path: Path) -> Asset:
                 a.knowledge.append(item)
     if not kdirs:
         a.notes.append("No knowledge/ folder in export; Copilot Studio knowledge export is unreliable — fetch files separately.")
-    a.sensitive = scan_sensitive(instr)
+    a.sensitive = scan_sensitive(a.instructions)
     return a
 
 
@@ -940,7 +1044,7 @@ def read_solution_export(root: Path) -> list[Asset]:
     assets = []
     for gpt in sorted(comps.glob("*.gpt.default")):
         bot = gpt.name[: -len(".gpt.default")]
-        text = read_text(gpt / "data")
+        text = read_text(gpt / "data") if _real_file(gpt / "data") else ""
         y = load_yaml_loose(text)
         xml = read_text(gpt / "botcomponent.xml")
         xname = re.search(r"<name>([^<]+)</name>", xml)
@@ -974,13 +1078,19 @@ def _snake_keys(obj: Any) -> Any:
 
 def read_gemini_data_agent(data: dict, path: Path) -> Asset:
     data = _snake_keys(data)
-    ctx = data.get("published_context") or (data.get("data_analytics_agent") or {}).get("published_context") or data
+    daa = data.get("data_analytics_agent")
+    ctx = data.get("published_context") or (daa.get("published_context") if isinstance(daa, dict) else None) or data
+    if not isinstance(ctx, dict):
+        ctx = {}
     instr = ctx.get("system_instruction") or ""
-    refs = ctx.get("datasource_references") or {}
+    refs = ctx.get("datasource_references") if isinstance(ctx.get("datasource_references"), dict) else {}
     tables = []
-    for src in (refs.get("bq") or {}).get("table_references", []) or []:
+    bq = refs.get("bq") if isinstance(refs.get("bq"), dict) else {}
+    for src in bq.get("table_references", []) or []:
+        if not isinstance(src, dict):
+            continue
         tables.append(".".join(x for x in [src.get("project_id"), src.get("dataset_id"), src.get("table_id")] if x))
-    a = Asset(name=data.get("display_name") or data.get("name", path.stem).split("/")[-1], type="agent",
+    a = Asset(name=as_text(data.get("display_name") or data.get("name") or path.stem).split("/")[-1], type="agent",
               platform="google-gemini", kind="bigquery-data-agent", path=str(path), instructions=instr,
               description=data.get("description", ""))
     if tables:
@@ -992,10 +1102,12 @@ def read_gemini_data_agent(data: dict, path: Path) -> Asset:
     other = sorted(k for k in refs if k not in ("bq", "looker", "studio"))
     if other:
         a.extra_gaps.append(f"Data source type(s) {', '.join(other)} not recognized; map them to warehouse tables.")
-    if ((ctx.get("options") or {}).get("analysis") or {}).get("python", {}).get("enabled"):
+    opts = ctx.get("options") if isinstance(ctx.get("options"), dict) else {}
+    analysis = opts.get("analysis") if isinstance(opts.get("analysis"), dict) else {}
+    if isinstance(analysis.get("python"), dict) and analysis["python"].get("enabled"):
         a.tools.append({"name": "python_analysis", "protocol": "builtin", "status": "review",
                         "reason": "advanced Python analysis; use Sigma formulas, Python elements or a warehouse agent"})
-    a.sensitive = scan_sensitive(instr)
+    a.sensitive = scan_sensitive(a.instructions)
     return a
 
 
@@ -1024,12 +1136,22 @@ ARTIFACT_EXT = {".jsx", ".tsx", ".html", ".htm", ".js", ".svg", ".vue", ".mmd", 
 
 
 ZIP_MAX_BYTES = 200 * 1024 * 1024
+CONFIG_MAX_BYTES = 20 * 1024 * 1024  # agent config JSON; read_text's default 2 MB cut off long instructions
 ZIP_MAX_MEMBERS = 5000
 ZIP_MAX_DEPTH = 3
 
 
-def read_any(path: Path, workdir: Path, _depth: int = 0) -> list[Asset]:
-    """Read one file or folder and return every asset found in it."""
+def _unreadable(path: Path, why: str) -> list[Asset]:
+    return [Asset(name=path.stem, type="knowledge", platform="unknown", kind="file", path=str(path),
+                  notes=[f"Not read: {why}"])]
+
+
+def read_any(path: Path, workdir: Path, _depth: int = 0, _budget: dict | None = None) -> list[Asset]:
+    """Read one file or folder and return every asset found in it.
+
+    _budget counts bytes and members unpacked across nested archives, so the zip limits
+    hold for a whole read, not per archive."""
+    budget = _budget if _budget is not None else {"bytes": 0, "members": 0}
     path = path.resolve()
     if path.is_file() and path.suffix.lower() == ".zip":
         if _depth >= ZIP_MAX_DEPTH:
@@ -1039,52 +1161,69 @@ def read_any(path: Path, workdir: Path, _depth: int = 0) -> list[Asset]:
             shutil.rmtree(dest)
         dest.mkdir(parents=True)
         dest_r = dest.resolve()
-        with zipfile.ZipFile(path) as zf:
-            members = zf.infolist()
-            if len(members) > ZIP_MAX_MEMBERS or sum(m.file_size for m in members) > ZIP_MAX_BYTES:
-                raise SystemExit(f"{path.name}: more than {ZIP_MAX_MEMBERS} files or "
-                                 f"{ZIP_MAX_BYTES // (1024 * 1024)} MB unpacked; not reading it.")
-            for m in members:
-                target = (dest / m.filename).resolve()
-                if dest_r not in target.parents:
-                    continue  # zip-slip guard
-                if m.is_dir():
-                    target.mkdir(parents=True, exist_ok=True)
-                else:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(m) as src, open(target, "wb") as out:
-                        shutil.copyfileobj(src, out)
-        found = read_any(dest, workdir, _depth + 1)
+        skipped: list[str] = []
+        try:
+            with zipfile.ZipFile(path) as zf:
+                members = zf.infolist()
+                size = sum(m.file_size for m in members)
+                if len(members) > ZIP_MAX_MEMBERS or size > ZIP_MAX_BYTES:
+                    raise SystemExit(f"{path.name}: more than {ZIP_MAX_MEMBERS} files or "
+                                     f"{ZIP_MAX_BYTES // (1024 * 1024)} MB unpacked; not reading it.")
+                if budget["members"] + len(members) > ZIP_MAX_MEMBERS or budget["bytes"] + size > ZIP_MAX_BYTES:
+                    raise SystemExit(f"{path.name}: nested archives would unpack more than {ZIP_MAX_MEMBERS} files or "
+                                     f"{ZIP_MAX_BYTES // (1024 * 1024)} MB in total; not reading it.")
+                budget["members"] += len(members)
+                budget["bytes"] += size
+                for m in members:
+                    try:
+                        target = (dest / m.filename).resolve()
+                        if dest_r not in target.parents:
+                            continue  # zip-slip guard
+                        if m.is_dir():
+                            target.mkdir(parents=True, exist_ok=True)
+                        else:
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            with zf.open(m) as src, open(target, "wb") as out:
+                                shutil.copyfileobj(src, out)
+                    except (zipfile.BadZipFile, zlib.error, RuntimeError, OSError, EOFError, ValueError) as e:
+                        skipped.append(f"{m.filename[:80]} ({type(e).__name__})")
+        except (zipfile.BadZipFile, zlib.error, OSError, EOFError, ValueError) as e:
+            return _unreadable(path, f"not a readable zip archive ({type(e).__name__}).")
+        found = read_any(dest, workdir, _depth + 1, budget)
         for a in found:
             a.notes.append(f"Unpacked from {path.name}.")
+            if skipped:
+                a.notes.append(f"{len(skipped)} archive member(s) could not be unpacked: {'; '.join(skipped[:5])}.")
             a.origin = a.origin or str(path)
+        if skipped and not found:
+            return _unreadable(path, f"{len(skipped)} archive member(s) could not be unpacked: {'; '.join(skipped[:5])}.")
         return found
 
     if path.is_dir():
-        if any((path / p).exists() for p in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".mcp.json")):
+        if any(_real_file(path / p) for p in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".mcp.json")):
             return read_plugin_dir(path)
         if (path / "SKILL.md").exists():
             return [read_skill_dir(path)]
-        if (path / "solution.xml").exists() and any((path / "botcomponents").glob("*.gpt.default")):
+        if _real_file(path / "solution.xml") and any((path / "botcomponents").glob("*.gpt.default")):
             return read_solution_export(path)
         for agent_file in STUDIO_AGENT_FILES:
-            if (path / agent_file).exists():
+            if _real_file(path / agent_file):
                 return [read_copilot_studio(path / agent_file)]
-        if (path / "settings.mcs.yml").exists() and "agentSettings" in read_text(path / "settings.mcs.yml"):
+        if _real_file(path / "settings.mcs.yml") and "agentSettings" in read_text(path / "settings.mcs.yml"):
             return [read_copilot_studio(path / "settings.mcs.yml")]
         # A folder with exactly one agent JSON = a bundle (config + knowledge files)
-        jsons = [p for p in path.glob("*.json") if p.name not in ("manifest.json",) or True]
+        jsons = [p for p in sorted(path.glob("*.json")) if _real_file(p)]
         agent_jsons = []
         for j in jsons:
             try:
-                kind = detect_json(json.loads(read_text(j)), j)
+                kind = detect_json(json.loads(read_text(j, CONFIG_MAX_BYTES)), j)
             except Exception:
                 kind = "unknown"
             if kind in ("custom-gpt", "declarative-agent"):
                 agent_jsons.append((j, kind))
         if len(agent_jsons) == 1 and not any(p.is_dir() and (p / "SKILL.md").exists() for p in path.iterdir()):
             j, kind = agent_jsons[0]
-            data = json.loads(read_text(j))
+            data = json.loads(read_text(j, CONFIG_MAX_BYTES))
             if kind == "custom-gpt":
                 return [read_custom_gpt(data, j, path)]
             a = read_declarative_agent(data, j, path)
@@ -1093,7 +1232,7 @@ def read_any(path: Path, workdir: Path, _depth: int = 0) -> list[Asset]:
         for child in sorted(path.iterdir()):
             if child.name.startswith(".") or child.name == "__MACOSX" or child.is_symlink():
                 continue
-            out.extend(read_any(child, workdir, _depth))
+            out.extend(read_any(child, workdir, _depth, budget))
         return out
 
     if not path.is_file():
@@ -1105,10 +1244,14 @@ def read_any(path: Path, workdir: Path, _depth: int = 0) -> list[Asset]:
         return [read_copilot_studio(path)]
     if ext == ".json":
         try:
-            data = json.loads(read_text(path))
+            data = json.loads(read_text(path, CONFIG_MAX_BYTES))
         except Exception:
-            return [Asset(name=path.stem, type="knowledge", platform="unknown", kind="file", path=str(path),
-                          knowledge=[classify_knowledge(path, path.name)])]
+            a = Asset(name=path.stem, type="knowledge", platform="unknown", kind="file", path=str(path),
+                      knowledge=[classify_knowledge(path, path.name)])
+            if path.stat().st_size >= CONFIG_MAX_BYTES:
+                a.notes.append(f"Larger than {CONFIG_MAX_BYTES // (1024 * 1024)} MB; not read as an agent config. "
+                               "If it is one, check it by hand.")
+            return [a]
         kind = detect_json(data, path)
         if kind == "custom-gpt":
             return [read_custom_gpt(data, path, None)]
@@ -1144,9 +1287,10 @@ def read_paths(paths: list[str], workdir: str | None = None) -> list[dict[str, A
     wd = Path(workdir or tempfile.mkdtemp(prefix="aam-"))
     wd.mkdir(parents=True, exist_ok=True)
     manifests = []
+    budget = {"bytes": 0, "members": 0}
     for p in paths:
         root = Path(p).resolve()
-        for a in read_any(root, wd):
+        for a in read_any(root, wd, 0, budget):
             if a.platform in ("agent-skills", "unknown"):
                 a.platform = _platform_from_path(Path(a.origin or a.path), root)
             elif a.kind == "custom-gpt":

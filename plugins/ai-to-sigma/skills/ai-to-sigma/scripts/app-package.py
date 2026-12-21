@@ -61,7 +61,13 @@ def main() -> int:
     args = ap.parse_args()
 
     mp = Path(args.manifest)
-    m = json.loads(mp.read_text())
+    m = aam.load_manifest(mp)
+    mapping = aam.load_json_file(args.mapping, "mapping") if args.mapping else None
+    if mapping is not None and not (isinstance(mapping, dict) and isinstance(mapping.get("datasets", {}), dict)
+                                    and all(isinstance(v, dict) for v in mapping.get("datasets", {}).values())
+                                    and isinstance(mapping.get("writeback") or {}, dict)):
+        raise SystemExit(f"Mapping {args.mapping} must be an object with \"datasets\": {{name: {{table, columns}}}} "
+                         "(and optionally \"writeback\": {connectionId, schema}).")
     if m["asset"]["type"] not in ("artifact-app", "artifact-dashboard"):
         raise SystemExit(f"Asset type {m['asset']['type']} is not an artifact.")
     sens = m["governance"]["sensitive_findings"]
@@ -78,7 +84,7 @@ def main() -> int:
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
-    text = aam.read_text(src)
+    text = aam.read_text(src, limit=-1)  # the whole file: the package must not cut the source off
     removed = 0
     if args.strip_data:
         text, removed = aam.strip_hardcoded_data(text)
@@ -86,9 +92,7 @@ def main() -> int:
 
     art = m.get("artifact") or {}
     datasets = art.get("hardcoded_datasets", [])
-    if args.mapping:
-        mapping = json.loads(Path(args.mapping).read_text())
-    else:
+    if mapping is None:
         mapping = {"datasets": {
             (d.get("name") or f"dataset_{i}"): {
                 "table": "<connectionId>:DB.SCHEMA.TABLE  # fill in from Sigma MCP search/describe",
