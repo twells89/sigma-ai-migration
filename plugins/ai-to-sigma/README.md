@@ -37,7 +37,7 @@ Other agents: clone the repo and point the agent at
 
 ## Try it on the fixtures
 ```bash
-cd skills/ai-to-sigma
+cd plugins/ai-to-sigma/skills/ai-to-sigma   # from the repo root
 python3 scripts/read-exports.py fixtures --out /tmp/ai-migration/manifests
 python3 scripts/gap-report.py /tmp/ai-migration/manifests --out /tmp/ai-migration/report.md
 python3 -m unittest discover -s tests

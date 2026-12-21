@@ -31,7 +31,9 @@ auth). Agent shapes come from `sigma-workbooks › reference/specification/agent
 if anything here disagrees with that file or the live OpenAPI, they win.
 
 All scripts are Python 3 standard library. Run them from this skill folder. Keep
-working files in one project folder (examples use `./ai-migration/`).
+working files in one project folder (examples use `./ai-migration/`). In command
+examples, `<...>` is a value to fill in and `[...]` marks optional arguments: drop the
+brackets when you use them.
 
 ## Phase 0 — Setup
 
@@ -69,12 +71,13 @@ personal Gems); after that there is nothing to compare against.
 ## Phase 2 — Read (read-only)
 
 ```bash
-python3 scripts/read-exports.py ./ai-migration/exports --out ./ai-migration/manifests [--platform claude]
+python3 scripts/read-exports.py ./ai-migration/exports --out ./ai-migration/manifests
 python3 scripts/validate-manifest.py ./ai-migration/manifests/*.aam.json
 ```
 
 One `<asset-id>.aam.json` per asset (format: `refs/manifest.md`) plus `index.json`.
-Use `--platform` when loose skill folders or artifacts can't name their source.
+Add `--platform claude` (or `chatgpt-enterprise`, `microsoft-copilot`, `google-gemini`) when loose
+skill folders or artifacts can't name their source.
 
 ## Phase 3 — Review and approve (STOP)
 
