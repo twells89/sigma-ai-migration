@@ -1,0 +1,13 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Greeting
+    triggerQueries:
+      - Hello
+      - Hi
+  actions:
+    - kind: SendActivity
+      id: sendMessage_example
+      activity: Hello

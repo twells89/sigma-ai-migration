@@ -1,0 +1,15 @@
+{
+  "id": "g-EXAMPLE008",
+  "name": "Release Notes Writer",
+  "description": "Turns change lists into release notes.",
+  "instructions": "Turn a list of changes into release notes grouped by area.",
+  "recipients": [
+    {
+      "email": "reader.one@example.com"
+    },
+    {
+      "email": "reader.two@example.com"
+    }
+  ],
+  "owner": "gpt-owner-example"
+}

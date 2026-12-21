@@ -1,0 +1,3 @@
+connectionReferences:
+  - connectionReferenceLogicalName: example_CampusAdvisor.shared_planner.placeholder
+    connectorId: /providers/Microsoft.PowerApps/apis/shared_planner

@@ -89,7 +89,7 @@ def load_yaml_loose(text: str) -> dict[str, Any]:
         m = re.match(r"^([A-Za-z0-9_]+):\s*(.*)$", lines[i])
         if m:
             k, rest = m.group(1), m.group(2)
-            if rest in ("|", "|-", ">", ">-"):
+            if rest in ("|", "|-", "|+", ">", ">-", ">+"):
                 block = []
                 i += 1
                 while i < len(lines) and (lines[i].startswith(" ") or not lines[i].strip()):
@@ -212,7 +212,8 @@ def _json_is_tabular(path: Path) -> bool:
 # --------------------------------------------------------------------------
 
 CHART_LIBS = ["recharts", "chart.js", "chartjs", "plotly", "d3", "echarts", "highcharts",
-              "victory", "nivo", "apexcharts", "vega", "observablehq/plot", "google.visualization"]
+              "victory", "nivo", "apexcharts", "vega", "observablehq/plot", "google.visualization", "mermaid"]
+CHART_LIB_ALIASES = {"chartjs": "chart.js"}  # react-chartjs-2 matches "chartjs"; it's the same library
 INPUT_SIGNALS = [r"<input\b", r"<select\b", r"<textarea\b", r"<form\b", r"onSubmit", r"type=[\"']checkbox",
                  r"contentEditable", r"localStorage", r"\.push\(", r"setRows\(|setItems\(|setData\("]
 
@@ -286,10 +287,17 @@ def analyze_artifact(path: Path) -> dict[str, Any]:
         framework = "react"
     elif "<svg" in low and "<html" not in low:
         framework = "svg"
-    chart_libs = sorted({lib for lib in CHART_LIBS
-                         if re.search(r"(?<![a-z0-9])" + re.escape(lib) + r"(?![a-z0-9])", low)})
+    chart_libs = {CHART_LIB_ALIASES.get(lib, lib) for lib in CHART_LIBS
+                  if re.search(r"(?<![a-z0-9])" + re.escape(lib) + r"(?![a-z0-9])", low)}
+    if path.suffix.lower() in (".mmd", ".mermaid"):
+        framework = "mermaid"
+        chart_libs.add("mermaid")
+    chart_libs = sorted(chart_libs)
     input_hits = sum(len(re.findall(p, src)) for p in INPUT_SIGNALS)
-    datasets = find_hardcoded_datasets(src)
+    datasets = find_hardcoded_datasets(src) + [
+        {"name": name, "rows": len(rows), "columns": list(rows[0]) if rows else [],
+         "numeric_columns": [k for k, v in (rows[0].items() if rows else []) if isinstance(v, (int, float))]}
+        for name, rows in html_tables(src)]
     fetches = len(re.findall(r"\bfetch\(|axios\.|XMLHttpRequest|window\.claude|window\.openai", src))
     has_inputs = input_hits >= 2
     if has_inputs:
@@ -335,6 +343,9 @@ def find_charts(src: str) -> list[dict[str, Any]]:
             x = axis.group(1) if axis else (pie[0][1] if pie else None)
         charts.append({"library": "recharts", "type": ctype, "data": data.group(1) if data else None,
                        "x": x, "y": ys or ([pie[0][0]] if pie else [])})
+    if "react-chartjs-2" in src:
+        for m in re.finditer(r"<(Line|Bar|Pie|Doughnut|Scatter|Radar|Bubble|PolarArea)\b[^>]*\bdata=\{([A-Za-z_$][\w$.]*)\}", src):
+            charts.append({"library": "chart.js", "type": m.group(1).lower(), "data": m.group(2), "x": None, "y": []})
     for t in re.findall(r"type:\s*['\"](bar|line|pie|doughnut|scatter|area|radar)['\"]", src):
         charts.append({"library": "chart.js-or-similar", "type": t, "data": None, "x": None, "y": []})
     return charts
@@ -360,11 +371,39 @@ def js_literal_rows(literal: str) -> list[dict[str, Any]]:
     return rows
 
 
+def _cell(text: str) -> Any:
+    t = re.sub(r"<[^>]+>", "", text).strip()
+    try:
+        return int(t) if re.fullmatch(r"-?\d+", t) else float(t) if re.fullmatch(r"-?\d*\.\d+", t) else t
+    except ValueError:
+        return t
+
+
+def html_tables(src: str) -> list[tuple[str, list[dict[str, Any]]]]:
+    """Static rows in plain HTML <table>s: (name, rows). Name is the table's id or table_<n>."""
+    out = []
+    for i, m in enumerate(re.finditer(r"<table\b([^>]*)>(.*?)</table>", src, flags=re.S | re.I), 1):
+        attrs, body = m.group(1), m.group(2)
+        heads = [re.sub(r"<[^>]+>", "", h).strip() for h in re.findall(r"<th\b[^>]*>(.*?)</th>", body, flags=re.S | re.I)]
+        rows = []
+        for tr in re.findall(r"<tr\b[^>]*>(.*?)</tr>", body, flags=re.S | re.I):
+            cells = re.findall(r"<td\b[^>]*>(.*?)</td>", tr, flags=re.S | re.I)
+            if cells and not any("{" in c for c in cells):  # {expr} cells are rendered, not static data
+                keys = heads if len(heads) == len(cells) else [f"col_{j}" for j in range(1, len(cells) + 1)]
+                rows.append({k: _cell(c) for k, c in zip(keys, cells)})
+        if rows:
+            tid = re.search(r"\bid=[\"']([^\"']+)", attrs)
+            out.append((tid.group(1) if tid else f"table_{i}", rows))
+    return out
+
+
 def extract_datasets(src: str) -> dict[str, list[dict[str, Any]]]:
     out = {}
     for i, d in enumerate(find_hardcoded_datasets(src), 1):
         start, end = d["span"]
         out[d["name"] or f"dataset_{i}"] = js_literal_rows(src[start:end])
+    for name, rows in html_tables(src):
+        out.setdefault(name, rows)
     return out
 
 
@@ -531,6 +570,9 @@ def assess_target(a: Asset, intents: list[dict[str, str]]) -> tuple[str, str, li
             elif k["class"] == "code":
                 gaps.append(f"Script '{k['file']}' cannot run inside a Sigma agent; re-express as formulas, an action, or a warehouse agent.")
                 fidelity = "partial" if fidelity == "direct" else fidelity
+            elif k["class"] == "unknown":
+                gaps.append(f"File '{k['file']}' is of a type this reader doesn't classify; decide whether the agent needs it.")
+                fidelity = "partial" if fidelity == "direct" else fidelity
         return target, fidelity, gaps
     if a.type == "artifact-dashboard":
         ds = (a.artifact or {}).get("hardcoded_datasets", [])
@@ -543,7 +585,11 @@ def assess_target(a: Asset, intents: list[dict[str, str]]) -> tuple[str, str, li
             gaps.append("App makes network/model calls; those integrations must be re-created as Sigma actions or MCP connectors.")
         return "app-package", "assisted", gaps
     if a.type == "tool":
-        return "sigma-mcp-connector", "direct" if a.tools and a.tools[0].get("protocol") == "mcp" else "manual", gaps
+        t = a.tools[0] if a.tools else {}
+        if t.get("status") == "gap":
+            gaps.append(f"MCP server '{t.get('name')}' does not migrate as-is: {t.get('reason') or 'rebuild required'}.")
+            return "sigma-mcp-connector", "manual", gaps
+        return "sigma-mcp-connector", "direct" if t.get("protocol") == "mcp" else "manual", gaps
     if a.type == "workflow":
         gaps.append("Workflow logic maps only partly to Sigma automated actions (schedule + call agent).")
         return "sigma-automated-action", "manual", gaps
@@ -580,6 +626,11 @@ def read_skill_dir(d: Path, platform: str = "agent-skills", kind: str = "skill",
     a.sensitive = scan_sensitive(text)
     if not meta:
         a.notes.append("SKILL.md has no frontmatter; name taken from folder.")
+    if meta.get("allowed-tools"):
+        a.notes.append(f"Frontmatter allowed-tools: {meta['allowed-tools']} (pre-approved tools have no Sigma equivalent; "
+                       "the agent only queries its data sources and attached tools).")
+    if meta.get("compatibility"):
+        a.notes.append(f"Frontmatter compatibility: {meta['compatibility']}")
     return a
 
 
@@ -622,12 +673,20 @@ def read_plugin_dir(d: Path) -> list[Asset]:
             platform = plat
             break
     tools = _mcp_tools(d)
+    extras = []  # plugin parts that are not skills: named, so they're not silently dropped
+    for sub, what in (("commands", "slash command"), ("agents", "subagent")):
+        names = sorted(p.stem for p in (d / sub).glob("*.md")) if (d / sub).is_dir() else []
+        if names:
+            extras.append(f"Plugin {what}(s) not migrated (no Sigma equivalent): {', '.join(names)}.")
+    if (d / "hooks").is_dir() or (d / "hooks.json").exists():
+        extras.append("Plugin hooks not migrated (no Sigma equivalent).")
     assets = []
     for skill_md in sorted(d.rglob("SKILL.md")):
         a = read_skill_dir(skill_md.parent, platform=platform, kind="plugin-skill",
                            owner=((manifest or {}).get("author") or {}).get("name") if isinstance((manifest or {}).get("author"), dict) else None)
         a.tools = list(tools)
         a.notes.append(f"From plugin '{(manifest or {}).get('name', d.name)}'.")
+        a.notes.extend(extras)
         assets.append(a)
     if tools and not assets:
         for t in tools:
@@ -664,6 +723,8 @@ def read_custom_gpt(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
     shared = _first(cfg, "shared_with", "recipients", "sharing", default=[])
     if isinstance(shared, list):
         a.shared_with = [s if isinstance(s, str) else (s.get("email") or s.get("name") or str(s)) for s in shared]
+    elif isinstance(shared, str) and shared:
+        a.shared_with = [shared]  # a scope such as "workspace" or "link"
     for f in _first(cfg, "files", "knowledge_files", default=[]) or []:
         fname = f if isinstance(f, str) else (f.get("name") or f.get("filename") or f.get("id"))
         p = (bundle_dir / fname) if bundle_dir and fname else Path(str(fname))
@@ -685,13 +746,29 @@ def read_custom_gpt(data: dict, path: Path, bundle_dir: Path | None) -> Asset:
         elif low in ("dalle", "image_gen", "image_generation"):
             a.tools.append({"name": "image_generation", "protocol": "builtin", "status": "gap",
                             "reason": "no image generation in Sigma agents"})
+    spec_files = set()
     for act in _first(cfg, "actions", "custom_actions", default=[]) or []:
         aname = act if isinstance(act, str) else (act.get("name") or act.get("title") or act.get("domain") or "action")
-        a.tools.append({"name": aname, "protocol": "openapi", "status": "gap",
-                        "reason": "GPT custom actions do not transfer; rebuild as an MCP connector or Sigma API action",
-                        "sigma_target": "MCP connector / Call API action"})
+        tool = {"name": aname, "protocol": "openapi", "status": "gap",
+                "reason": "GPT custom actions do not transfer; rebuild as an MCP connector or Sigma API action",
+                "sigma_target": "MCP connector / Call API action"}
+        if isinstance(act, dict):
+            auth = act.get("authentication") or act.get("auth")
+            if isinstance(auth, dict):
+                tool["auth"] = auth.get("type") or "unknown"
+                if auth.get("scope"):
+                    tool["auth_scopes"] = auth["scope"]
+            elif isinstance(auth, str):
+                tool["auth"] = auth
+            spec = act.get("openapi_spec") or act.get("schema_file") or act.get("openapi")
+            if isinstance(spec, str) and "\n" not in spec:
+                tool["openapi_spec"] = spec
+                spec_files.add(spec)
+            if act.get("domain"):
+                tool["domain"] = act["domain"]
+        a.tools.append(tool)
     if bundle_dir:
-        listed = {k["file"] for k in a.knowledge}
+        listed = {k["file"] for k in a.knowledge} | spec_files
         for extra in _knowledge_from_dir(bundle_dir, {path}):
             if extra["file"] not in listed:
                 a.knowledge.append(extra)
@@ -727,21 +804,54 @@ def read_declarative_agent(data: dict, path: Path, bundle_dir: Path | None) -> A
             a.instructions = ""
             a.notes.append("Instructions reference a file outside the export (or a link); not read.")
         else:
+            a.instructions = ""
             a.notes.append("Instructions reference an external file that is not in the export.")
     for cap in data.get("capabilities", []) or []:
         nm = cap.get("name") if isinstance(cap, dict) else str(cap)
-        if nm in ("WebSearch",):
-            a.tools.append({"name": nm, "protocol": "builtin", "status": "gap", "reason": "no built-in web search in Sigma agents"})
-        elif nm in ("OneDriveAndSharePoint", "GraphConnectors", "Email", "TeamsMessages", "Meetings", "People"):
-            a.tools.append({"name": nm, "protocol": "m365-knowledge", "status": "review",
-                            "reason": "knowledge is a pointer to M365 content; route through an M365/SharePoint MCP connector",
-                            "sigma_target": "MCP connector"})
+        scope = {k: v for k, v in cap.items() if k != "name"} if isinstance(cap, dict) else {}
+        if nm == "EmbeddedKnowledge":
+            for f in scope.get("files", []) or []:
+                fname = f.get("file") if isinstance(f, dict) else str(f)
+                if fname:
+                    p = _inside(bundle_dir, fname) if bundle_dir else None
+                    item = classify_knowledge(p or Path(fname), fname)
+                    if p is None:
+                        item["note"] = "embedded knowledge file listed in the manifest; not in the export"
+                    a.knowledge.append(item)
+            t = {"name": nm, "protocol": "m365-knowledge", "status": "review",
+                 "reason": "embedded files are listed under knowledge; load or index them for Sigma"}
+        elif nm in ("WebSearch",):
+            t = {"name": nm, "protocol": "builtin", "status": "gap", "reason": "no built-in web search in Sigma agents"}
+        elif nm in ("OneDriveAndSharePoint", "GraphConnectors", "Email", "TeamsMessages", "Meetings", "People", "Dataverse"):
+            t = {"name": nm, "protocol": "m365-knowledge", "status": "review",
+                 "reason": "knowledge is a pointer to M365 content; route through an M365/SharePoint MCP connector",
+                 "sigma_target": "MCP connector"}
         elif nm in ("CodeInterpreter",):
-            a.tools.append({"name": nm, "protocol": "builtin", "status": "review", "reason": "use Sigma formulas or a warehouse agent"})
+            t = {"name": nm, "protocol": "builtin", "status": "review", "reason": "use Sigma formulas or a warehouse agent"}
         elif nm in ("GraphicArt",):
-            a.tools.append({"name": nm, "protocol": "builtin", "status": "gap", "reason": "no image generation in Sigma agents"})
+            t = {"name": nm, "protocol": "builtin", "status": "gap", "reason": "no image generation in Sigma agents"}
+        elif nm in ("EmailActions", "MeetingActions"):
+            t = {"name": nm, "protocol": "builtin", "status": "gap",
+                 "reason": "acts in the user's M365 mailbox or calendar; rebuild as an MCP connector or Sigma action"}
+        elif nm in ("ScenarioModels",):
+            t = {"name": nm, "protocol": "builtin", "status": "review",
+                 "reason": "custom task-specific models; Sigma agents use the org's configured model, so check "
+                           "whether the answers depended on it"}
+        elif nm in ("Fabric",):
+            t = {"name": nm, "protocol": "builtin", "status": "review",
+                 "reason": "Fabric data agents; point a Sigma agent at the same warehouse tables"}
         elif nm:
-            a.tools.append({"name": nm, "protocol": "builtin", "status": "review"})
+            t = {"name": nm, "protocol": "builtin", "status": "review",
+                 "reason": "capability not recognized by this reader; check what it does and pick a Sigma equivalent"}
+        else:
+            continue
+        if scope:
+            t["scope"] = scope  # sites, items_by_url, connection_id, folders, tables: what to route
+        a.tools.append(t)
+    for key in ("behavior_overrides", "disclaimer", "editorial_answers", "worker_agents", "user_overrides",
+                "sensitivity_label"):
+        if data.get(key):
+            a.notes.append(f"Agent setting '{key}' does not migrate: {json.dumps(data[key], sort_keys=True)[:300]}")
     for act in data.get("actions", []) or []:
         a.tools.append({"name": act.get("id", "action"), "protocol": "openapi-plugin", "status": "gap",
                         "reason": "Copilot API plugin; rebuild as an MCP connector or Sigma API action",
@@ -752,44 +862,139 @@ def read_declarative_agent(data: dict, path: Path, bundle_dir: Path | None) -> A
     return a
 
 
+STUDIO_AGENT_FILES = ("agent.mcs.yaml", "agent.mcs.yml")
+
+
+def _yaml_files(d: Path) -> list[Path]:
+    return sorted(list(d.glob("*.yaml")) + list(d.glob("*.yml"))) if d.is_dir() else []
+
+
+def _settings_instructions(text: str) -> str:
+    """Instructions held in settings.mcs.yml: configuration.agentSettings.instructions.segments[].value."""
+    seg = text.find("segments:")
+    if seg == -1:
+        return ""
+    parts = []
+    for m in re.finditer(r"^(\s*)(?:- )?(?:kind: \w+\s*\n\s*)?value:\s*[|>][-+]?\s*\n((?:\1\s+.*\n?|\s*\n)+)",
+                         text[seg:], flags=re.M):
+        parts.append(re.sub(r"^\s+", "", m.group(2), flags=re.M).strip())
+    return "\n\n".join(p for p in parts if p)
+
+
 def read_copilot_studio(path: Path) -> Asset:
+    """A Copilot Studio agent cloned with the VS Code extension: agent.mcs.yaml/.yml, or only
+    settings.mcs.yml when the instructions live in configuration.agentSettings."""
     text = read_text(path)
     y = load_yaml_loose(text)
     instr = y.get("instructions") or ""
+    if not isinstance(instr, str):
+        instr = ""
     if not instr:
-        m = re.search(r"^\s*instructions:\s*\|-?\s*\n((?:\s{2,}.*\n?)+)", text, flags=re.M)
+        m = re.search(r"^\s*instructions:\s*[|>][-+]?\s*\n((?:\s{2,}.*\n?)+)", text, flags=re.M)
         instr = re.sub(r"^\s+", "", m.group(1), flags=re.M) if m else ""
+    if not instr and path.name.startswith("settings."):
+        instr = _settings_instructions(text)
     root = path.parent
     a = Asset(name=y.get("displayName") or y.get("name") or root.name, type="agent", platform="microsoft-copilot",
               kind="copilot-studio-agent", path=str(path), instructions=instr,
-              description=y.get("description", ""))
-    topics = list((root / "topics").glob("*.yaml")) if (root / "topics").exists() else []
-    actions = list((root / "actions").glob("*")) if (root / "actions").exists() else []
+              description=y.get("description", "") if isinstance(y.get("description", ""), str) else "")
+    topics = _yaml_files(root / "topics")
+    actions = [p for p in (root / "actions").glob("*") if p.is_file()] if (root / "actions").exists() else []
     if topics:
         a.extra_gaps.append(f"{len(topics)} topic(s) are Copilot-specific dialog logic; redesign manually (not migrated).")
     for act in actions:
-        a.tools.append({"name": act.stem, "protocol": "power-platform", "status": "gap",
+        a.tools.append({"name": act.name.split(".")[0], "protocol": "power-platform", "status": "gap",
                         "reason": "connector/flow action; auth and connection references must be rebuilt"})
-    kdir = root / "knowledge"
-    if kdir.exists():
-        a.knowledge = _knowledge_from_dir(kdir, set())
-    else:
+    kdirs = [d for d in (root / "knowledge", root / "capabilities" / "knowledge") if d.exists()]
+    for kdir in kdirs:
+        for item in _knowledge_from_dir(kdir, set()):
+            kp = kdir / item["file"]
+            if kp.name.endswith((".mcs.yml", ".mcs.yaml")):
+                ktext = read_text(kp)
+                src = re.search(r"^\s*kind:\s*(\w+Source)\b", ktext, flags=re.M)
+                comp = re.search(r"componentName:\s*(.+)", ktext)
+                kname = (comp.group(1).strip() if comp else kp.name.split(".")[0])
+                kind = src.group(1) if src else "KnowledgeSource"
+                if "SharePoint" in kind or "OneDrive" in kind:
+                    a.tools.append({"name": kname, "protocol": "m365-knowledge", "status": "review",
+                                    "reason": f"{kind}: knowledge is a pointer to SharePoint content; route through an "
+                                              "M365/SharePoint MCP connector", "sigma_target": "MCP connector"})
+                elif "Website" in kind or "PublicSite" in kind:
+                    a.tools.append({"name": kname, "protocol": "builtin", "status": "gap",
+                                    "reason": f"{kind}: no built-in web search in Sigma agents"})
+                else:
+                    a.tools.append({"name": kname, "protocol": "m365-knowledge", "status": "review",
+                                    "reason": f"{kind}: knowledge source pointer; find a Sigma equivalent"})
+            else:
+                a.knowledge.append(item)
+    if not kdirs:
         a.notes.append("No knowledge/ folder in export; Copilot Studio knowledge export is unreliable — fetch files separately.")
     a.sensitive = scan_sensitive(instr)
     return a
 
 
+def read_solution_export(root: Path) -> list[Asset]:
+    """A Power Platform solution export: botcomponents/<bot>.gpt.default/data holds the agent's
+    instructions (YAML); <bot>.topic.* are topics and <bot>.action.* are actions."""
+    comps = root / "botcomponents"
+    assets = []
+    for gpt in sorted(comps.glob("*.gpt.default")):
+        bot = gpt.name[: -len(".gpt.default")]
+        text = read_text(gpt / "data")
+        y = load_yaml_loose(text)
+        xml = read_text(gpt / "botcomponent.xml")
+        xname = re.search(r"<name>([^<]+)</name>", xml)
+        xdesc = re.search(r"<description>([^<]+)</description>", xml)
+        instr = y.get("instructions") if isinstance(y.get("instructions"), str) else ""
+        a = Asset(name=y.get("displayName") or (xname.group(1) if xname else bot), type="agent",
+                  platform="microsoft-copilot", kind="copilot-studio-agent", path=str(gpt / "data"),
+                  instructions=(instr or "").strip(), description=xdesc.group(1) if xdesc else "")
+        topics = sorted(comps.glob(bot + ".topic.*"))
+        if topics:
+            a.extra_gaps.append(f"{len(topics)} topic(s) are Copilot-specific dialog logic; redesign manually (not migrated).")
+        for act in sorted(comps.glob(bot + ".action.*")):
+            an = re.search(r"<name>([^<]+)</name>", read_text(act / "botcomponent.xml"))
+            a.tools.append({"name": an.group(1) if an else act.name.split(".action.", 1)[-1], "protocol": "power-platform",
+                            "status": "gap", "reason": "connector/flow action; auth and connection references must be rebuilt"})
+        a.notes.append("Read from a Power Platform solution export (botcomponents/).")
+        a.sensitive = scan_sensitive(a.instructions)
+        assets.append(a)
+    return assets
+
+
+def _snake_keys(obj: Any) -> Any:
+    """camelCase keys -> snake_case, recursively (the REST JSON form of a data agent)."""
+    if isinstance(obj, dict):
+        return {re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", k).lower() if isinstance(k, str) else k: _snake_keys(v)
+                for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_snake_keys(v) for v in obj]
+    return obj
+
+
 def read_gemini_data_agent(data: dict, path: Path) -> Asset:
-    ctx = data.get("published_context") or data.get("data_analytics_agent", {}).get("published_context") or data
-    instr = ctx.get("system_instruction") or ctx.get("systemInstruction") or ""
+    data = _snake_keys(data)
+    ctx = data.get("published_context") or (data.get("data_analytics_agent") or {}).get("published_context") or data
+    instr = ctx.get("system_instruction") or ""
+    refs = ctx.get("datasource_references") or {}
     tables = []
-    for src in (ctx.get("datasource_references") or ctx.get("datasourceReferences") or {}).get("bq", {}).get("table_references", []) or []:
+    for src in (refs.get("bq") or {}).get("table_references", []) or []:
         tables.append(".".join(x for x in [src.get("project_id"), src.get("dataset_id"), src.get("table_id")] if x))
     a = Asset(name=data.get("display_name") or data.get("name", path.stem).split("/")[-1], type="agent",
               platform="google-gemini", kind="bigquery-data-agent", path=str(path), instructions=instr,
               description=data.get("description", ""))
     if tables:
         a.notes.append("BigQuery tables referenced: " + ", ".join(tables))
+    for kind, label in (("looker", "Looker explore"), ("studio", "Looker Studio data source")):
+        if refs.get(kind):
+            a.extra_gaps.append(f"{label} source(s) {json.dumps(refs[kind], sort_keys=True)[:300]}: Sigma can't query "
+                                "them; point the agent at the warehouse tables behind them.")
+    other = sorted(k for k in refs if k not in ("bq", "looker", "studio"))
+    if other:
+        a.extra_gaps.append(f"Data source type(s) {', '.join(other)} not recognized; map them to warehouse tables.")
+    if ((ctx.get("options") or {}).get("analysis") or {}).get("python", {}).get("enabled"):
+        a.tools.append({"name": "python_analysis", "protocol": "builtin", "status": "review",
+                        "reason": "advanced Python analysis; use Sigma formulas, Python elements or a warehouse agent"})
     a.sensitive = scan_sensitive(instr)
     return a
 
@@ -800,10 +1005,13 @@ def detect_json(data: Any, path: Path) -> str:
     schema = str(data.get("$schema", "")).lower()
     if "declarative-agent" in schema or ("capabilities" in data and "instructions" in data and "conversation_starters" in data and "gizmo" not in data):
         return "declarative-agent"
+    # Required fields only (Agents Toolkit template, schema reference example): version "v1.x".
+    if re.match(r"^v1\.\d+$", str(data.get("version", ""))) and "instructions" in data and "gizmo" not in data:
+        return "declarative-agent"
     if "gizmo" in data or "prompt_starters" in data or str(data.get("id", "")).startswith("g-") or \
             ("instructions" in data and any(k in data for k in ("conversation_starters", "files", "actions", "custom_actions"))):
         return "custom-gpt"
-    if "published_context" in data or "data_analytics_agent" in data:
+    if any(k in data for k in ("published_context", "data_analytics_agent", "publishedContext", "dataAnalyticsAgent")):
         return "gemini-data-agent"
     if "skills" in data and ("url" in data) and ("protocolVersion" in data or "capabilities" in data):
         return "a2a-card"
@@ -812,7 +1020,7 @@ def detect_json(data: Any, path: Path) -> str:
     return "unknown"
 
 
-ARTIFACT_EXT = {".jsx", ".tsx", ".html", ".htm", ".js", ".svg", ".vue"}
+ARTIFACT_EXT = {".jsx", ".tsx", ".html", ".htm", ".js", ".svg", ".vue", ".mmd", ".mermaid"}
 
 
 ZIP_MAX_BYTES = 200 * 1024 * 1024
@@ -857,8 +1065,13 @@ def read_any(path: Path, workdir: Path, _depth: int = 0) -> list[Asset]:
             return read_plugin_dir(path)
         if (path / "SKILL.md").exists():
             return [read_skill_dir(path)]
-        if (path / "agent.mcs.yaml").exists():
-            return [read_copilot_studio(path / "agent.mcs.yaml")]
+        if (path / "solution.xml").exists() and any((path / "botcomponents").glob("*.gpt.default")):
+            return read_solution_export(path)
+        for agent_file in STUDIO_AGENT_FILES:
+            if (path / agent_file).exists():
+                return [read_copilot_studio(path / agent_file)]
+        if (path / "settings.mcs.yml").exists() and "agentSettings" in read_text(path / "settings.mcs.yml"):
+            return [read_copilot_studio(path / "settings.mcs.yml")]
         # A folder with exactly one agent JSON = a bundle (config + knowledge files)
         jsons = [p for p in path.glob("*.json") if p.name not in ("manifest.json",) or True]
         agent_jsons = []
@@ -888,7 +1101,7 @@ def read_any(path: Path, workdir: Path, _depth: int = 0) -> list[Asset]:
     ext = path.suffix.lower()
     if path.name == "SKILL.md":
         return [read_skill_dir(path.parent)]
-    if path.name == "agent.mcs.yaml":
+    if path.name in STUDIO_AGENT_FILES:
         return [read_copilot_studio(path)]
     if ext == ".json":
         try:
@@ -936,6 +1149,12 @@ def read_paths(paths: list[str], workdir: str | None = None) -> list[dict[str, A
         for a in read_any(root, wd):
             if a.platform in ("agent-skills", "unknown"):
                 a.platform = _platform_from_path(Path(a.origin or a.path), root)
+            elif a.kind == "custom-gpt":
+                # The custom-GPT reader is also the fallback for hand-built configs
+                # (refs/sources/gemini.md); a folder that names another platform wins.
+                here = _platform_from_path(Path(a.origin or a.path), root)
+                if here not in ("agent-skills", "unknown"):
+                    a.platform = here
             manifests.append(a.to_manifest())
     return manifests
 

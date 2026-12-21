@@ -1,0 +1,52 @@
+{
+  "id": "g-EXAMPLE004",
+  "name": "Policy and Metrics Helper",
+  "description": "Answers from policy documents and metric tables.",
+  "instructions": "Use the uploaded knowledge files to answer. For numbers use the spreadsheets; for policy questions use the documents.",
+  "conversation_starters": [
+    "What is the travel policy?"
+  ],
+  "files": [
+    {
+      "name": "handbook.pdf"
+    },
+    {
+      "name": "policy.docx"
+    },
+    {
+      "name": "quarterly_metrics.xlsx"
+    },
+    {
+      "name": "orders.csv"
+    },
+    {
+      "name": "events.json"
+    },
+    {
+      "name": "config.json"
+    },
+    {
+      "name": "notes_small.md"
+    },
+    {
+      "name": "kb_large.md"
+    },
+    {
+      "name": "deck.pptx"
+    },
+    {
+      "name": "helper.py"
+    },
+    {
+      "name": "diagram.png"
+    },
+    {
+      "name": "missing_listed.txt"
+    }
+  ],
+  "tools": [
+    {
+      "type": "python"
+    }
+  ]
+}

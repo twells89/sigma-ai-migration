@@ -1,0 +1,4 @@
+<bot schemaname="example_LookupAgent">
+  <authenticationmode>2</authenticationmode>
+  <name>Account Lookup Agent</name>
+</bot>

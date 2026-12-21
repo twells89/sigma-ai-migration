@@ -1,0 +1,10 @@
+kind: GptComponentMetadata
+displayName: Account Lookup Agent
+instructions: |+
+  Look up accounts and contacts for the user.
+  Always include the word (sample) when the record name has it.
+  Never offer to export or create a file.
+
+aISettings:
+  model:
+    modelNameHint: GPT41

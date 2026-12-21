@@ -1,0 +1,8 @@
+{
+  "id": "g-EXAMPLE007",
+  "name": "Onboarding Buddy",
+  "description": "Answers new-hire questions.",
+  "instructions": "Answer onboarding questions for new employees in a friendly tone.",
+  "sharing": "workspace",
+  "owner": "gpt-owner-example"
+}

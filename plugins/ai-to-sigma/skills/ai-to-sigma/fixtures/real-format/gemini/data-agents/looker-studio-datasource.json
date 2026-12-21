@@ -1,0 +1,18 @@
+{
+  "name": "projects/example-project/locations/global/dataAgents/studio_agent",
+  "description": "Answers questions through a Looker Studio data source.",
+  "data_analytics_agent": {
+    "published_context": {
+      "datasource_references": {
+        "studio": {
+          "studio_references": [
+            {
+              "datasource_id": "studio_datasource_example"
+            }
+          ]
+        }
+      },
+      "system_instruction": "Answer questions using the studio data source."
+    }
+  }
+}

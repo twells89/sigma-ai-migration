@@ -1,0 +1,11 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Fallback
+    triggerQueries:
+  actions:
+    - kind: SendActivity
+      id: sendMessage_example
+      activity: Hello

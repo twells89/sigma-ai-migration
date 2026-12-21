@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "tracker": {
+      "type": "http",
+      "url": "https://mcp.tracker.example.com/mcp"
+    },
+    "browser-driver": {
+      "command": "npx",
+      "args": [
+        "@example/browser-mcp@latest"
+      ]
+    }
+  }
+}

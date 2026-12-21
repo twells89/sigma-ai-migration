@@ -1,0 +1,14 @@
+displayName: Kitchen Helper
+schemaName: example_KitchenHelper
+accessControlPolicy: GroupMembership
+authenticationMode: Integrated
+configuration:
+  agentSettings:
+    model:
+      series: Auto
+    instructions:
+      segments:
+        - kind: StaticSegment
+          value: |
+            You are a friendly cooking assistant.
+            Help with pizza recipes, pasta and bread baking. Cite the sources you used.

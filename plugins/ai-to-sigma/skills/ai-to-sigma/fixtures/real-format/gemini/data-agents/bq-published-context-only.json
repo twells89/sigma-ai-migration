@@ -1,0 +1,17 @@
+{
+  "display_name": "Inventory Agent",
+  "published_context": {
+    "datasource_references": {
+      "bq": {
+        "table_references": [
+          {
+            "project_id": "example-project",
+            "dataset_id": "ops",
+            "table_id": "inventory"
+          }
+        ]
+      }
+    },
+    "system_instruction": "Answer inventory questions."
+  }
+}

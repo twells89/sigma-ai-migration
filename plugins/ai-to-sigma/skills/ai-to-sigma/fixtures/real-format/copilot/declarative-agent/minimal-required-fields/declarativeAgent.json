@@ -1,0 +1,6 @@
+{
+  "version": "v1.9",
+  "name": "Repairs agent",
+  "description": "This declarative agent is meant to help track any tickets and repairs",
+  "instructions": "This declarative agent needs to look at my Service Now and Jira tickets/instances to help me keep track of open items"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "mcp-only-plugin",
+  "description": "Connectors and nothing else.",
+  "author": {
+    "name": "Example Org"
+  }
+}

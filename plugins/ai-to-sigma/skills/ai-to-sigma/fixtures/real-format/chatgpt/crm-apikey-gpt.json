@@ -1,0 +1,25 @@
+{
+  "id": "g-EXAMPLE003",
+  "name": "Pipeline Lookup",
+  "description": "Looks up opportunities in the sales system.",
+  "instructions": "Answer questions about open opportunities by calling the opportunities action. Quote amounts exactly as returned.",
+  "actions": [
+    {
+      "name": "opportunities_api",
+      "domain": "crm.example.com",
+      "authentication": {
+        "type": "api_key",
+        "auth_type": "custom",
+        "custom_header_name": "X-Api-Key"
+      }
+    },
+    {
+      "name": "accounts_api",
+      "domain": "accounts.example.com",
+      "authentication": {
+        "type": "none"
+      }
+    }
+  ],
+  "owner": "gpt-owner-example"
+}

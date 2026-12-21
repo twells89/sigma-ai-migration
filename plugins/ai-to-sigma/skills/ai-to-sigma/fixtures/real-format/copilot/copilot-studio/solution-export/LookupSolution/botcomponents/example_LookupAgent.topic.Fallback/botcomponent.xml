@@ -1,0 +1,4 @@
+<botcomponent schemaname="example_LookupAgent.topic.Fallback">
+  <componenttype>9</componenttype>
+  <name>Fallback</name>
+</botcomponent>

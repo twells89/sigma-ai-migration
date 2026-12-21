@@ -1,0 +1,7 @@
+{
+  "name": "skills-only-plugin",
+  "description": "No connectors.",
+  "author": {
+    "name": "Example Org"
+  }
+}

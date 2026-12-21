@@ -1,0 +1,32 @@
+{
+  "name": "projects/example-project/locations/global/dataAgents/orders_agent",
+  "description": "Answers questions about orders.",
+  "data_analytics_agent": {
+    "published_context": {
+      "datasource_references": {
+        "bq": {
+          "table_references": [
+            {
+              "project_id": "example-project",
+              "dataset_id": "sales",
+              "table_id": "orders"
+            },
+            {
+              "project_id": "example-project",
+              "dataset_id": "sales",
+              "table_id": "customers"
+            }
+          ]
+        }
+      },
+      "system_instruction": "Answer questions about orders. Revenue is the sum of order amount. Use the customers table for names.",
+      "options": {
+        "analysis": {
+          "python": {
+            "enabled": true
+          }
+        }
+      }
+    }
+  }
+}
