@@ -220,6 +220,10 @@ questions and removed tools.
   The failing run answered -34.36% where -34.17% was expected, because the agent used 89 days.
   An export confirmed the 89-day figure exactly. `refs/instruction-rewrite.md` now says to give
   window bounds explicitly.
+- **How far to trust the grading:** numbers were compared with values computed live. The refusal
+  prompts (unanswerable, removed tool) were graded with text patterns that follow this run's wording,
+  so those 7 passes are weaker evidence. A later re-ask of one gave three correct refusals, two of which
+  the pattern rejected.
 - **Outside the pass criteria:**
   - Next-step offers appeared unless the instructions ruled them out.
   - One answer ran 96 words against an "under 80 words" rule.
@@ -227,9 +231,10 @@ questions and removed tools.
 - **Bugs fixed:**
   - Connector names inside snake_case tool names (`create_jira_issue`) weren't detected.
   - A connector named only in the instructions left the asset `direct` with no gap.
-- **Open (minor):** the Copilot `TeamsMessages` reason says "knowledge pointer", which is wrong
-  for a messaging capability. Web search can also be listed twice, once as a tool and once from
-  the instructions.
+- **Checked, not a bug:** the run reported that the Copilot `TeamsMessages` reason ("knowledge
+  pointer") is wrong for a messaging capability. Microsoft's schema defines it as searching Teams
+  messages, so the reason is right.
+- **Open (minor):** web search can be listed twice, once as a tool and once from the instructions.
 - Calls: 30 agent calls out of a budget of 45, and 11 exports.
 
 **Cleanup:** 11 workbooks. The orchestrator holds the list with IDs; it isn't committed.
