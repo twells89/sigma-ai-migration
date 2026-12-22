@@ -1,0 +1,36 @@
+{
+  "datasets": {
+    "brandPoints": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "BRAND",
+        "COST",
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "brand": "BRAND",
+        "price": {
+          "agg": "Avg([PRICE])",
+          "number_format": "$,.2f"
+        },
+        "margin": {
+          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY]) / Sum([PRICE] * [QUANTITY])",
+          "number_format": ".1%"
+        }
+      },
+      "filters": [
+        {
+          "column": "BRAND",
+          "in": [
+            "Samsung",
+            "Apple",
+            "LG",
+            "Sony",
+            "Percussion"
+          ]
+        }
+      ]
+    }
+  }
+}

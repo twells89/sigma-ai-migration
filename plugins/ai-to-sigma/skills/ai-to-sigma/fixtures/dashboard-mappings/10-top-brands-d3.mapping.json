@@ -1,0 +1,36 @@
+{
+  "datasets": {
+    "topBrands": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "name": "BRAND",
+        "value": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        }
+      },
+      "top": {
+        "by": "value",
+        "count": 5
+      },
+      "sort": {
+        "by": "value",
+        "direction": "desc"
+      }
+    }
+  },
+  "charts": [
+    {
+      "dataset": "topBrands",
+      "type": "bar",
+      "x": "name",
+      "y": [
+        "value"
+      ],
+      "title": "Top brands by revenue"
+    }
+  ]
+}

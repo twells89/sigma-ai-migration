@@ -31,7 +31,7 @@ Tests: `tests/test_instruction_rewrite.py`. Everything is synthetic; no real nam
 | 14-trip-cost-gem-search-drive | Gem | Google Search grounding, Drive/Sheets, approval line, no-booking refusal |
 | 15-churn-sentinel-structured | custom GPT | headings, nested list, table rubric, last 30 days, this quarter, canvas, negated code interpreter |
 
-## Bugs found (failing tests, detection side only)
+## Bugs found in round 1 (all fixed; the `test_bug_*` tests guard them)
 
 All in `scripts/lib/aam.py`; the build scripts handled every rewrite correctly (blank lines
 collapsed, headings, nested lists and tables kept on their own lines, no vendor text added).
@@ -44,7 +44,11 @@ collapsed, headings, nested lists and tables kept on their own lines, no vendor 
   "code execution tool", "DALL·E".
 - `test_bug_vendor_terms_case_sensitive`: `vendor_references` is case sensitive ("chatgpt", "gpt-4", "openai" missed).
 
-## Doc gaps in refs/instruction-rewrite.md
+## Doc gaps found in refs/instruction-rewrite.md
+
+Closed in round 2: the guide now has a row or lesson for each item below, and detection ignores
+`@tool("…")` ids (9) and marks negated mentions (10). Relative dates, links and file names still
+have no code detection, so read the source for them. Kept as the record of what the corpus found:
 
 1. **Relative dates.** Only the "data ends yesterday" lesson is covered. Nothing says what to do with
    "this week", "last week", "month-to-date", "this quarter", "last 30 days", "today's date". The corpus

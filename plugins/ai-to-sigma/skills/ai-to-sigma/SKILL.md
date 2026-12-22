@@ -160,8 +160,16 @@ for registered connectors, `action` tools with `requiresApproval: true` for any 
 (`agents.md` › *Tool kinds*).
 
 **Dashboards** — follow `refs/dashboards.md`: the manifest's `artifact.charts` and
-`hardcoded_datasets` give chart type, fields and the data to map; build the
-workbook with the `sigma-workbooks` skill (code rep) or Sigma MCP `build_workbook`.
+`hardcoded_datasets` give chart type, fields and the data to map. Write the mapping
+(artifact dataset and field to warehouse table and column or formula; schema in the script's
+`--help`, examples in `fixtures/dashboard-mappings/`), then generate the spec:
+```bash
+python3 scripts/build-dashboard-spec.py --manifest ./ai-migration/manifests/<id>.aam.json \
+  --mapping ./ai-migration/mappings/<id>.mapping.json --folder-id <folderId> \
+  --workbook-name "<workbook name>" --out ./ai-migration/specs/<id>.workbook.json
+```
+Show the user the Skipped and Notes lists it prints, then dry-run with `scripts/post-workbook.py`.
+For what the mapping can't express, use the `sigma-workbooks` skill or Sigma MCP `build_workbook`.
 
 **Apps** — follow `refs/apps.md`:
 ```bash
@@ -207,7 +215,8 @@ python3 scripts/app-package.py --manifest <app>.aam.json --mapping data-mapping.
 
 ## Phase 8 — Validate
 
-- **Look**: Sigma MCP `screenshot` of each workbook.
+- **Look**: Sigma MCP `screenshot` of each workbook, or export its pages as PNG over REST
+  (`refs/dashboards.md` step 5). Do this even when every value matches.
 - **Agents**: Sigma MCP `list_workbook_agents`, then `call_agent` with every golden
   prompt (over REST: `POST /v2/workbooks/{id}/agents/{agentId}` with
   `{"messages": [{"role": "user", "content": "…"}]}`). Answers can vary between runs: ask a
@@ -237,6 +246,12 @@ python3 scripts/app-package.py --manifest <app>.aam.json --mapping data-mapping.
   **Approve**. Skip once (the table gains no row), approve once (exactly one row), and
   query the table after each. Tell the user that
   anything calling the agent through the API or MCP can write without asking.
+
+**To repeat these checks** (after a plugin change, or nightly), put the elements and prompts in a
+config and run `python3 scripts/live-check.py --config ./ai-migration/live-check.json`. It compares
+charts with expected-values elements, asks each prompt once and re-asks only failures, and stops at
+`--max-exports` and `--max-agent-calls`. It never creates or deletes a workbook. Agent calls use
+AI credits: tell the user how many before you run them. Add `--tiers dry-run` to only validate specs.
 
 ## Phase 9 — Report and keep
 

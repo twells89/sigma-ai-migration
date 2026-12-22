@@ -1,0 +1,59 @@
+{
+  "datasets": {
+    "rows": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "BRAND",
+        "PRICE",
+        "QUANTITY",
+        "STORE_REGION"
+      ],
+      "columns": {
+        "region": "STORE_REGION",
+        "brand": "BRAND",
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
+        }
+      },
+      "filters": [
+        {
+          "column": "STORE_REGION",
+          "in": [
+            "West",
+            "East"
+          ]
+        },
+        {
+          "column": "BRAND",
+          "in": [
+            "Samsung",
+            "Apple",
+            "LG"
+          ]
+        }
+      ],
+      "sort": {
+        "by": "revenue",
+        "direction": "desc"
+      }
+    }
+  },
+  "derived": {
+    "filtered": {
+      "from": "rows"
+    }
+  },
+  "controls": [
+    {
+      "dataset": "rows",
+      "field": "region",
+      "values": [
+        "West",
+        "East"
+      ],
+      "default": "West",
+      "title": "Region"
+    }
+  ]
+}

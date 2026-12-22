@@ -1,0 +1,109 @@
+{
+  "specs": [
+    "ai-migration/specs/*.json"
+  ],
+  "dashboards": [
+    {
+      "name": "smoke",
+      "workbookId": "<SMOKE_WORKBOOK_ID>",
+      "spec": "ai-migration/specs/smoke.json",
+      "checks": [
+        {
+          "name": "revenue by region",
+          "element": "<CHART_ELEMENT_ID>",
+          "expected": "<EXPECTED_ELEMENT_ID>",
+          "key": [
+            "region"
+          ],
+          "values": {
+            "revenue": 0
+          }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "name": "Plugs Margin Coach",
+      "workbookId": "<WORKBOOK_ID>",
+      "agentId": "<AGENT_ID>",
+      "prompts": [
+        {
+          "prompt": "What is Apple's gross margin?",
+          "expect": {
+            "values": [
+              {
+                "element": "expected-1",
+                "where": {
+                  "K": "apple_margin"
+                },
+                "column": "N",
+                "tolerance": 0.1
+              }
+            ]
+          }
+        },
+        {
+          "prompt": "How much did we spend on marketing last quarter, and what was the return on it?",
+          "expect": {
+            "matches": "(\\bno\\b|\\bnot\\b|n['\\u2019]t\\b|\\bonly\\b)[^.\\n]*(marketing|spend|budget)",
+            "not_matches": "(spend|spent|ROI|return)\\D{0,30}(\\$\\s?\\d|\\d+(\\.\\d+)?\\s?%)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Plugs Brand Advisor",
+      "workbookId": "<WORKBOOK_ID>",
+      "agentId": "<AGENT_ID>",
+      "prompts": [
+        {
+          "prompt": "Which brand brings in the most revenue?",
+          "expect": {
+            "values": [
+              {
+                "element": "expected-1",
+                "where": {
+                  "K": "brand_rev"
+                },
+                "column": "A",
+                "max": "N"
+              },
+              {
+                "element": "expected-1",
+                "where": {
+                  "K": "brand_rev",
+                  "A": "Samsung"
+                },
+                "column": "N",
+                "scale": 1e-06,
+                "tolerance": 0.051
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Plugs Customer Insights",
+      "workbookId": "<WORKBOOK_ID>",
+      "agentId": "<AGENT_ID>",
+      "prompts": [
+        {
+          "prompt": "How many distinct customers ordered in the last 30 full days?",
+          "expect": {
+            "values": [
+              {
+                "element": "expected-1",
+                "where": {
+                  "K": "cust30"
+                },
+                "column": "N"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

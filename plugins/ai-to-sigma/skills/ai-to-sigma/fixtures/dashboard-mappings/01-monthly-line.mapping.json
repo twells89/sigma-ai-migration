@@ -1,0 +1,38 @@
+{
+  "datasets": {
+    "monthlyRevenue": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "COST",
+        "DATE",
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "month": {
+          "date": "DATE",
+          "bucket": "month"
+        },
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
+        },
+        "profit": {
+          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY])",
+          "number_format": "$,.0f"
+        }
+      },
+      "filters": [
+        {
+          "column": "DATE",
+          "from": "2026-01-01",
+          "before": "2026-07-01"
+        }
+      ],
+      "sort": {
+        "by": "month",
+        "direction": "asc"
+      }
+    }
+  }
+}

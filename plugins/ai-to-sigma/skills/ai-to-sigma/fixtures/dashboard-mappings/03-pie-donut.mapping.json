@@ -1,0 +1,43 @@
+{
+  "datasets": {
+    "brandShare": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "brand": "BRAND",
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
+        }
+      },
+      "top": {
+        "by": "revenue",
+        "count": 4
+      },
+      "sort": {
+        "by": "revenue",
+        "direction": "desc"
+      }
+    },
+    "familyShare": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "ORDER_NUMBER"
+      ],
+      "columns": {
+        "family": "PRODUCT_FAMILY",
+        "orders": {
+          "agg": "CountDistinct([ORDER_NUMBER])",
+          "number_format": ",.0f"
+        }
+      },
+      "sort": {
+        "by": "orders",
+        "direction": "desc"
+      }
+    }
+  }
+}

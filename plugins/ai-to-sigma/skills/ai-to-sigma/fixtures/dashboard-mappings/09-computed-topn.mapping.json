@@ -1,0 +1,67 @@
+{
+  "datasets": {
+    "brandEconomics": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "BRAND",
+        "COST",
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "brand": "BRAND",
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
+        },
+        "cost": {
+          "agg": "Sum([COST] * [QUANTITY])",
+          "number_format": "$,.0f"
+        },
+        "margin": {
+          "agg": "(Sum([PRICE] * [QUANTITY]) - Sum([COST] * [QUANTITY])) / Sum([PRICE] * [QUANTITY])",
+          "number_format": ".1%"
+        }
+      },
+      "filters": [
+        {
+          "column": "BRAND",
+          "in": [
+            "Samsung",
+            "Apple",
+            "Percussion",
+            "LG",
+            "Sony",
+            "Bose\u00ae",
+            "JBL"
+          ]
+        }
+      ],
+      "sort": {
+        "by": "revenue",
+        "direction": "desc"
+      }
+    }
+  },
+  "derived": {
+    "topFive": {
+      "from": "brandEconomics",
+      "top": {
+        "by": "revenue",
+        "count": 5
+      }
+    }
+  },
+  "tables": [
+    {
+      "dataset": "brandEconomics",
+      "fields": [
+        "brand",
+        "revenue",
+        "cost",
+        "margin"
+      ],
+      "title": "Brand economics"
+    }
+  ]
+}

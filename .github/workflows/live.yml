@@ -1,0 +1,45 @@
+# Live checks against a Sigma test org. Off until the repository is set up for it:
+#   variable  LIVE_CHECKS = on
+#   secrets   SIGMA_BASE_URL, SIGMA_CLIENT_ID, SIGMA_CLIENT_SECRET (a test-scoped user)
+#             LIVE_CHECK_CONFIG (the config JSON; see examples/plugs/round2/live-check.example.json)
+# Nightly: dashboards (exports only, read-only). Sundays: agents too (uses AI credits).
+# Never runs for pull requests, so a fork can't reach the secrets. Logs of a public repo are
+# public: live-check.py prints names and pass/fail only, and results.json is not uploaded.
+name: live
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      tiers:
+        description: dry-run, dashboards, agents
+        default: dashboards
+permissions:
+  contents: read
+concurrency: live
+jobs:
+  live:
+    if: vars.LIVE_CHECKS == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Live checks
+        env:
+          SIGMA_BASE_URL: ${{ secrets.SIGMA_BASE_URL }}
+          SIGMA_CLIENT_ID: ${{ secrets.SIGMA_CLIENT_ID }}
+          SIGMA_CLIENT_SECRET: ${{ secrets.SIGMA_CLIENT_SECRET }}
+          LIVE_CHECK_CONFIG: ${{ secrets.LIVE_CHECK_CONFIG }}
+          TIERS: ${{ inputs.tiers }}
+        run: |
+          mkdir -p ai-migration
+          printf '%s' "$LIVE_CHECK_CONFIG" > ai-migration/live-check.json
+          if [ -z "$TIERS" ]; then
+            TIERS=dashboards
+            if [ "$(date -u +%u)" = 7 ]; then TIERS=dashboards,agents; fi
+          fi
+          python plugins/ai-to-sigma/skills/ai-to-sigma/scripts/live-check.py \
+            --config ai-migration/live-check.json --out ai-migration/live-check --tiers "$TIERS"

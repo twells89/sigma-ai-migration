@@ -36,7 +36,43 @@ data mapping is the work.
    `GET /v2/query/{queryId}/download`. For data keyed by more than one field, repeat
    `--key` (`--key region=STORE_REGION --key brand=BRAND`); text fields can be mapped too.
    Differences can mean the warehouse moved on since the chat: show them, don't hide them.
-5. **Screenshot** with MCP `screenshot` and compare with the original artifact.
+5. **Look at every page** and compare with the original artifact: MCP `screenshot`, or over REST
+   export the page (`{"pageId": …, "format": {"type": "png", "pixelWidth": 1200}}`) and download it.
+   Matching values don't make a readable chart: in one run all 15 dashboards matched, and three still
+   had a flat margin line, raw floats or a helper column showing.
+
+## Generating the spec
+
+`scripts/build-dashboard-spec.py --manifest <m> --mapping <map> --folder-id <id> --out <spec>` writes
+the code-rep body for one dashboard. It makes one hidden source table per dataset (row filters and
+controls sit there), then charts, KPIs and tables that read it. What the mapping must say:
+- which table and column or formula each field is; no names are guessed;
+- under `derived`, which dataset `topFive`, `filtered` or `joined` is computed from;
+- under `charts`, any chart the manifest can't describe (Chart.js, D3, Plotly);
+- under `kpis`, `tables` and `controls`, things artifacts don't list as charts.
+
+Read the artifact's source before writing the mapping. The manifest's gaps say when series are built in code,
+tables are filled by code or the viewer can change something, but not which text or KPI is computed.
+A dataset can read a query (`connection` + `sql`) when it needs a join, and one control can filter several
+datasets (`also`). Build from the detail table and filters can reach charts the artifact couldn't split.
+For a rate or average, map the calculation, not the artifact's rounded column.
+
+**Takeaways and change notes** go under `texts` and a KPI's `note`. Write numbers as `{{dataset.field}}`, which become
+live formulas (`{{Sum([T/X]) | $,.0f}}` in the text element's `body`).
+- Never freeze a claim. "Escalations are creeping up" is only true of some data, so make it a field:
+  `{"agg": "If(<test> > 2, \"creeping up\", \"no clear trend\")", "text": true}`. Carry over the artifact's own test.
+- A comparison between groups (one team's share of the total) must read a dataset the filter doesn't touch: map the
+  same table twice.
+- Split series need `If(<count> > 0, <rate>, Null)`: a team that is filtered out has no rate, but 0/0 comes back as 0.
+- Check the page with the filter on as well as off.
+
+Give every measure a `number_format` (`"$,.0f"`, `".1%"`); without one it shows up to 2 decimals and
+no currency. In a combo chart, put a percentage or much smaller series under `y2`.
+
+Not generated: Sigma's built-in KPI comparison, date-range controls, radar charts (built as bars) and colors. Anything left out of the mapping is listed as skipped or in the notes.
+The 15 mappings in `fixtures/dashboard-mappings/` are worked examples. Generated from them, all 15
+dashboards matched custom-SQL values exactly in a live run (2026-12-22), including the control,
+top-N, sorting and filters inherited from the source table.
 
 ## Pitfalls seen in testing
 - **Multi-series bars default to stacked.** A chart drawn side by side needs
@@ -55,6 +91,10 @@ and matched their SQL; 13 of 15 on the first build. What the build needed:
   `scatter-chart`, `combo-chart` (Recharts `ComposedChart`: a `yAxis.columnIds` entry
   `{"columnId": …, "type": "line"}` draws that series as a line), `kpi-chart` (`value.columnId`),
   `table`. There is no radar chart: use a bar chart, or a table for many categories.
+- **Second axis:** `yAxis.columnIds` keeps every series, with its type; `yAxis2.columnIds` lists the
+  ids drawn on the right as plain strings (an object there is rejected).
+- **Columns** take `"format": {"kind": "number", "formatString": "$,.0f"}` (d3 formats) and
+  `"hidden": true`. A format doesn't change exported values.
 - **Scatter charts don't aggregate.** On a detail table they plot every row. Group first
   in a table element (one row per point) and point the scatter's `source` at it.
 - **Top-N** is a filter: `{"kind": "top-n", "columnId": …, "rankingFunction": "rank",

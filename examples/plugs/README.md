@@ -38,7 +38,8 @@ generated `build_workbook` programs and value-check inputs are next to them;
 `results/demo/` holds a later rebuild of the agents and the dashboard.
 
 The manifests record that live run, so they aren't regenerated when the readers improve. A
-fresh `read-exports.py` run gives the same fidelity and gaps, plus a few extra details.
+fresh `read-exports.py` run gives the same fidelity and gaps (web search is now listed once, not
+twice), new ids, and a few extra details.
 
 ## What the runs taught us (now built into the plugin)
 

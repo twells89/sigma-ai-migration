@@ -40,6 +40,11 @@ became in Sigma, and what didn't move. Validate with `scripts/validate-manifest.
 
 ## Enumerations
 
+`asset.id` ends in a hash of the asset's path from the export folder's own name down. Moving the
+export keeps its ids; renaming the folder, or reading a subfolder on its own, changes them.
+`instructions.tool_intents[].negated` marks a tool the instructions only ever rule out: reword it, but
+it isn't a gap.
+
 | Field | Values |
 |---|---|
 | `asset.type` | `agent`, `skill`, `knowledge`, `artifact-dashboard`, `artifact-app`, `tool`, `workflow`, `interop` |

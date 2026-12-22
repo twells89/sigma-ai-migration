@@ -1,0 +1,46 @@
+{
+  "datasets": {
+    "familyByRegion": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "PRICE",
+        "PRODUCT_FAMILY",
+        "QUANTITY"
+      ],
+      "columns": {
+        "region": "STORE_REGION",
+        "audio": {
+          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"Audio\")",
+          "number_format": "$,.0f"
+        },
+        "video": {
+          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"TV & Home Theater\")",
+          "number_format": "$,.0f"
+        },
+        "mobile": {
+          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"Smart Phones\")",
+          "number_format": "$,.0f"
+        }
+      }
+    },
+    "costVsRevenue": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "COST",
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "region": "STORE_REGION",
+        "cost": {
+          "agg": "Sum([COST] * [QUANTITY])",
+          "number_format": "$,.0f"
+        },
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
+        }
+      }
+    }
+  }
+}
