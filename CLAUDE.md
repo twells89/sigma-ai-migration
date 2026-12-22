@@ -15,6 +15,9 @@ workbooks, and app packages, with a provider-neutral manifest per asset. Start w
 - Testing round 1 (`docs/testing/results-round-1.md`), live over REST: 56 generated agent
   specs accepted as dry runs; 15 dashboards built and matched to live SQL (13 on the first
   build); 10 agents, 29 of 30 golden-prompt runs passed.
+- Round 2 (`docs/testing/results-round-2.md`): `build-dashboard-spec.py` generates those 15
+  dashboards from mappings; every value matched live. `live-check.py` repeats the live checks
+  within a budget (`.github/workflows/live.yml`, off until configured).
 - `requiresApproval` works in the chat panel; it is not enforced through `call_agent`.
 - A PUT over a linked input table empties its carried-over columns; `add-agent-tools.py`
   keeps `input-table:linked` off the safe list.

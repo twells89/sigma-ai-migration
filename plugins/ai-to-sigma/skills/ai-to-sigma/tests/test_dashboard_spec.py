@@ -289,6 +289,65 @@ class Corpus(Base):
         self.assertRegex(" ".join(b.notes), r"'kpis': field\(s\) .*delta")
 
 
+class Readable(Base):
+    """Found by looking at the live pages: right numbers, unreadable charts."""
+
+    def els(self, name, **kw):
+        return self.build(name, **kw)[0]["elements"]
+
+    def test_every_measure_has_a_number_format(self):
+        for name in ("04-kpi-tiles", "05-orders-table", "09-computed-topn", "13-formatted-strings"):
+            raw = self.mapping(name)
+            aggs = {f for d in raw["datasets"].values() for f, v in d["columns"].items() if isinstance(v, dict) and "agg" in v}
+            seen = 0
+            for e in self.els(name):
+                for c in e.get("columns", []):
+                    if c["name"] in aggs and not e["id"].count("-data-"):
+                        self.assertEqual(c.get("format", {}).get("kind"), "number", (name, c["name"]))
+                        seen += 1
+            self.assertGreater(seen, 0, name)
+
+    def test_number_format_is_used_and_checked(self):
+        raw = self.mapping("09-computed-topn")
+        cols = raw["datasets"]["brandEconomics"]["columns"]
+        cols["margin"]["number_format"] = ".1%"
+        fmt = [c["format"]["formatString"] for e in self.els("09-computed-topn", mapping=raw) for c in e.get("columns", [])
+               if c["name"] == "margin"]
+        self.assertEqual(set(fmt), {".1%"})
+        for bad in ("", "dollars", 5, "$,.0f; x"):
+            cols["margin"]["number_format"] = bad
+            with self.assertRaises(SystemExit):
+                self.build("09-computed-topn", mapping=raw)
+
+    def test_rank_key_is_hidden(self):
+        keys = [c for e in self.els("05-orders-table") for c in e.get("columns", []) if c["name"] == "rank key"]
+        self.assertEqual([k.get("hidden") for k in keys], [True])
+
+    def test_second_axis(self):
+        combo = [e for e in self.els("13-formatted-strings") if e["kind"] == "combo-chart"][0]
+        name = {c["id"]: c["name"] for c in combo["columns"]}
+        ids = lambda ax: [name[a["columnId"] if isinstance(a, dict) else a] for a in combo[ax]["columnIds"]]  # noqa: E731
+        # live API: yAxis keeps every series, yAxis2 takes plain column ids (an object is rejected)
+        self.assertEqual((ids("yAxis"), ids("yAxis2")), (["revenue", "margin"], ["margin"]))
+        self.assertIsInstance(combo["yAxis2"]["columnIds"][0], str)
+
+    def test_bad_second_axis(self):
+        for y2 in (["nope"], ["revenue", "margin"], "margin"):
+            raw = self.mapping("13-formatted-strings")
+            raw["charts"][0]["y2"] = y2
+            with self.assertRaises(SystemExit):
+                self.build("13-formatted-strings", mapping=raw)
+
+
+class SecondAxisFromSource(unittest.TestCase):
+    def test_yaxisid_in_recharts_source(self):
+        src = """<ComposedChart data={d}><XAxis dataKey="r"/><YAxis yAxisId="l"/><YAxis yAxisId="r" orientation="right"/>
+          <Bar yAxisId="l" dataKey="rev"/><Line yAxisId="r" dataKey="m"/></ComposedChart>"""
+        self.assertEqual(dashboards.chart_hints(src, [{"library": "recharts", "type": "composed"}])[0]["y2"], ["m"])
+        shared = src.replace('yAxisId="r"', 'yAxisId="l"')
+        self.assertEqual(dashboards.chart_hints(shared, [{"library": "recharts", "type": "composed"}])[0]["y2"], [])
+
+
 class NeverInvents(Base):
     def test_unmapped_field_is_skipped_not_guessed(self):
         mapping = self.mapping("02-stacked-grouped-bars")

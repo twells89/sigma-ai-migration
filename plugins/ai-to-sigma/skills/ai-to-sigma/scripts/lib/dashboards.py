@@ -22,11 +22,13 @@ AGG_RE = re.compile(r"\b(Sum|Count|CountDistinct|Avg|Min|Max|Median|StdDev|Varia
 STRING_RE = re.compile(r'("(?:\\.|[^"\\])*")')
 REF_RE = re.compile(r"\[([^\[\]]*)\]")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+NUMBER_FORMAT_RE = re.compile(r"[(+ -]?\$?,?(?:\.\d+)?~?[defgs%]")  # d3 number formats
+DEFAULT_NUMBER_FORMAT = ",.2~f"  # up to 2 decimals: a raw float is unreadable, but don't guess $ or %
 BUCKETS = {"month": "%Y-%m", "day": "%Y-%m-%d", "quarter": None}
 
 DATASET_KEYS = {"table", "source_columns", "columns", "filters", "top", "sort"}
 DERIVED_KEYS = {"from", "source_columns", "columns", "filters", "top", "sort"}
-CHART_KEYS = {"dataset", "type", "x", "y", "title", "manifest_chart", "stacking", "orientation"}
+CHART_KEYS = {"dataset", "type", "x", "y", "title", "manifest_chart", "stacking", "orientation", "y2"}
 TOP_KEYS = {"title", "dataset", "value"}
 TABLE_KEYS = {"title", "dataset", "fields"}
 CONTROL_KEYS = {"title", "dataset", "field", "values", "default"}
@@ -110,7 +112,7 @@ class Field:
     """One mapped field. kind is "dim" (row level) or "agg"."""
 
     def __init__(self, name: str, spec: Any, where: str):
-        self.name, self.column = name, None
+        self.name, self.column, self.number_format = name, None, None
         if isinstance(spec, str):
             self.kind, self.column = "dim", _text(spec, where)
             self.formula = f"[{spec}]"
@@ -118,7 +120,14 @@ class Field:
                 fail(f"{where}: a string value is a warehouse column name; write formulas as "
                      '{"formula": ...} or {"agg": ...}')
             return
-        _obj(spec, where, {"formula", "agg", "date", "bucket", "format"})
+        _obj(spec, where, {"formula", "agg", "date", "bucket", "format", "number_format"})
+        fmt = spec.get("number_format")
+        if "number_format" in spec:
+            if "date" in spec:
+                fail(f'{where}: "number_format" doesn\'t go with "date"')
+            if not isinstance(fmt, str) or not NUMBER_FORMAT_RE.fullmatch(fmt):
+                fail(f'{where}.number_format must be a d3 number format such as "$,.0f", ".1%" or ",.2f" (got {fmt!r})')
+        self.number_format = fmt or (DEFAULT_NUMBER_FORMAT if "agg" in spec else None)
         forms = [k for k in ("formula", "agg", "date") if k in spec]
         if len(forms) != 1:
             fail(f'{where} needs exactly one of "formula", "agg" or "date"')
@@ -285,6 +294,12 @@ class Mapping:
                     fail(f"{w}: {f!r} is not a column of dataset {ds.name!r}")
             if c.get("stacking") not in (None, "none", "stacked"):
                 fail(f'{w}.stacking must be "none" or "stacked"')
+            if "y2" in c:
+                y2 = _list(c["y2"], f"{w}.y2")
+                if CHART_KINDS[c["type"]] != "combo-chart":
+                    fail(f'{w}.y2 only goes with type "composed"')
+                if not y2 or any(f not in ys for f in y2) or not set(ys) - set(y2):
+                    fail(f"{w}.y2 must list some, not all, of its y fields")
             if c.get("orientation") not in (None, "horizontal", "vertical"):
                 fail(f'{w}.orientation must be "horizontal" or "vertical"')
         for i, k in enumerate(self.kpis):
@@ -336,14 +351,17 @@ def chart_hints(src: str | None, charts: list[dict]) -> list[dict | None]:
             continue
         _, attrs, inner = block
         series = re.findall(r"<(Bar|Line|Area)\b([^>]*)>", inner)
-        shapes, stacks = {}, []
+        shapes, stacks, axes = {}, [], {}
         for tag, a in series:
             key = re.search(r"dataKey=[\"']([^\"']+)", a)
             if key:
                 shapes[key.group(1)] = tag.lower()
+                ax = re.search(r"\byAxisId=(?:\{\s*)?[\"']?([\w-]+)", a)
+                axes[key.group(1)] = ax.group(1) if ax else None
             stack = re.search(r"\bstackId=(?:\{\s*)?[\"']?([\w-]+)", a)
             stacks.append(stack.group(1) if stack else None)
-        out[i] = {"stacks": stacks, "shapes": shapes,
+        first = next(iter(axes.values()), None)
+        out[i] = {"stacks": stacks, "shapes": shapes, "y2": [f for f, a in axes.items() if a != first],
                   "horizontal": bool(re.search(r"\blayout=[\"']vertical[\"']", attrs)),
                   "donut": bool(re.search(r"<Pie\b[^>]*\binnerRadius=(?!\{\s*0\s*\})(?![\"']0[\"'%])", inner))}
     return out
@@ -428,8 +446,11 @@ class Builder:
         for r in refs(f.formula):
             self.passthrough(base, ds.path[-1], r)
         self.used.setdefault(ds.name, set()).add(field)
-        return {"id": f"{eid}-{slug(field)}-{list(ds.fields).index(field) + 1}", "name": field,
-                "formula": formula or qualify(f.formula, base["name"])}
+        col = {"id": f"{eid}-{slug(field)}-{list(ds.fields).index(field) + 1}", "name": field,
+               "formula": formula or qualify(f.formula, base["name"])}
+        if f.number_format:
+            col["format"] = {"kind": "number", "formatString": f.number_format}
+        return col
 
     def element(self, eid: str, kind: str, name: str, base: dict, columns: list, **extra) -> dict:
         return {"id": eid, "kind": kind, "name": name, "source": {"kind": "table", "elementId": base["id"]},
@@ -449,7 +470,7 @@ class Builder:
         if other.kind != "agg":
             tie = f"Max({tie})"
         sign = "-" if tb.get("order", "asc") == "asc" else "+"
-        return {"id": f"{eid}-rankkey", "name": "rank key",
+        return {"id": f"{eid}-rankkey", "name": "rank key", "hidden": True,
                 "formula": f"({qualify(by.formula, base['name'])}) * {tb['scale']} {sign} {tie}"}
 
     # -- elements ------------------------------------------------------------
@@ -459,7 +480,8 @@ class Builder:
         self.built.append(f"{el['kind']} \"{el['name']}\" ({described})")
 
     def chart(self, ctype: str, ds: Dataset, x: str, ys: list[str], title: str | None,
-              stacking: str | None, orientation: str | None, hint: dict | None) -> None:
+              stacking: str | None, orientation: str | None, hint: dict | None,
+              y2: list[str] | None = None) -> None:
         hint = hint or {}
         if ctype == "pie" and hint.get("donut"):
             ctype = "donut"
@@ -501,9 +523,13 @@ class Builder:
                     self.notes.append(f"\"{name}\": area series are drawn as lines.")
                 if not any(isinstance(a, dict) for a in axis):
                     self.notes.append(f"\"{name}\": no line series known for this combo chart; all drawn as bars.")
+                right = [y for y in (hint.get("y2", []) if y2 is None else y2) if y in ys]
+                if right:
+                    # yAxis keeps every series (with its type); yAxis2 names the ones drawn on the right
+                    el["yAxis2"] = {"columnIds": [c for c, y in zip(yids, ys) if y in right]}
                 else:
-                    self.notes.append(f"\"{name}\": bar and line series share one y axis, as in Recharts; "
-                                      "move a series to a second axis if the scales differ.")
+                    self.notes.append(f"\"{name}\": all series share one y axis. If one is a percentage or much "
+                                      "smaller, it will look flat: list it under \"y2\" in the mapping's chart.")
             el["yAxis"] = {"columnIds": axis}
             if kind in ("bar-chart", "area-chart") and len(ys) > 1:
                 stacks = hint.get("stacks") or []
@@ -609,8 +635,6 @@ class Builder:
                 return
             if ds.top.get("tie_break"):
                 key = self.tie_key(eid, ds, base)
-                self.notes.append(f"\"{name}\": shows a \"rank key\" column (revenue-then-tie-break for the top-N "
-                                  "filter); hide it in the UI if unwanted.")
             else:
                 key = self.column(eid, ds, base, ds.top["by"])
                 self.notes.append(f"\"{name}\": top {ds.top['count']} uses rank, which keeps ties at the cut.")
@@ -696,7 +720,7 @@ def build(manifest: dict, mapping_raw: Any, src: str | None, name: str | None = 
 
     def from_declaration(d: dict, hint: dict | None) -> None:
         b.chart(d["type"], mapping.datasets[d["dataset"]], d["x"], d["y"], d.get("title"),
-                d.get("stacking"), d.get("orientation"), hint)
+                d.get("stacking"), d.get("orientation"), hint, d.get("y2"))
 
     for i, c in enumerate(charts):
         if i in declared:

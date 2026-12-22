@@ -9,7 +9,8 @@
       "columns": {
         "brand": "BRAND",
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         }
       },
       "top": {
@@ -27,7 +28,8 @@
       "from": "revenueByBrand",
       "columns": {
         "units": {
-          "agg": "Sum([QUANTITY])"
+          "agg": "Sum([QUANTITY])",
+          "number_format": ",.0f"
         }
       },
       "source_columns": [

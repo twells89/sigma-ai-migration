@@ -136,6 +136,13 @@ class Dashboards(Case):
         self.sigma.elements["chart"] = self.sigma.elements["want"] = []
         self.assertEqual(self.run_main(self.dash()), 1)
 
+    def test_key_that_repeats_in_expected_values_says_so(self):
+        self.sigma.elements["want"] = self.sigma.elements["chart"] = [{"region": "W", "rev": 1}, {"region": "W", "rev": 2}]
+        self.assertEqual(self.run_main(self.dash()), 1)
+        (r,) = self.results()["results"]
+        self.assertEqual(len(r["differences"]), 1)
+        self.assertIn("add a key column", r["differences"][0])
+
     def test_tolerance_is_per_column(self):
         self.sigma.elements["chart"][0]["rev"] = 10.02
         self.assertEqual(self.run_main(self.dash()), 1)

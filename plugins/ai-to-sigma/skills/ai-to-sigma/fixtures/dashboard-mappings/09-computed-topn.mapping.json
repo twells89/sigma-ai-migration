@@ -11,13 +11,16 @@
       "columns": {
         "brand": "BRAND",
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         },
         "cost": {
-          "agg": "Sum([COST] * [QUANTITY])"
+          "agg": "Sum([COST] * [QUANTITY])",
+          "number_format": "$,.0f"
         },
         "margin": {
-          "agg": "(Sum([PRICE] * [QUANTITY]) - Sum([COST] * [QUANTITY])) / Sum([PRICE] * [QUANTITY])"
+          "agg": "(Sum([PRICE] * [QUANTITY]) - Sum([COST] * [QUANTITY])) / Sum([PRICE] * [QUANTITY])",
+          "number_format": ".1%"
         }
       },
       "filters": [

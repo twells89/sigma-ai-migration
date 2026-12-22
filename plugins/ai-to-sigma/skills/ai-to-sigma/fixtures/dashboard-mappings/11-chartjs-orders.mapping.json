@@ -9,10 +9,12 @@
       "columns": {
         "region": "STORE_REGION",
         "orders": {
-          "agg": "CountDistinct([ORDER_NUMBER])"
+          "agg": "CountDistinct([ORDER_NUMBER])",
+          "number_format": ",.0f"
         },
         "units": {
-          "agg": "Sum([QUANTITY])"
+          "agg": "Sum([QUANTITY])",
+          "number_format": ",.0f"
         }
       }
     }

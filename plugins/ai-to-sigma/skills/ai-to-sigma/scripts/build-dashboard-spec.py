@@ -24,6 +24,7 @@ from Sigma MCP `describe`; the script never invents one):
                                                  (a quarter is "Q1".."Q4" with no year: filter to one year)
         "size":   {"formula": "Upper([BRAND])"},                            row-level formula
         "revenue": {"agg": "Sum([PRICE] * [QUANTITY])"}                     aggregate (ratios too)
+                                   add "number_format": "$,.0f" | ".1%" | ",.2f" … (default: up to 2 decimals)
       },
       "filters": [{"column": "BRAND", "in": ["A", "B"]},                    optional row filters
                   {"column": "DATE", "from": "2026-01-01", "before": "2026-07-01"},
@@ -35,7 +36,8 @@ from Sigma MCP `describe`; the script never invents one):
   },
   "derived": {"topFive": {"from": "<dataset>", "columns": {}, "filters": [], "top": {}, "sort": {}}},
   "charts":  [{"dataset": "d", "type": "bar", "x": "field", "y": ["field"], "title": "t",
-               "manifest_chart": 0, "stacking": "none|stacked", "orientation": "horizontal"}],
+               "manifest_chart": 0, "stacking": "none|stacked", "orientation": "horizontal",
+               "y2": ["field"]}],                 composed only: y fields drawn on a second axis
   "kpis":    [{"dataset": "d", "value": "agg field", "title": "Revenue"}],
   "tables":  [{"dataset": "d", "fields": ["a", "b"], "title": "t"}],
   "controls": [{"dataset": "d", "field": "region", "values": ["West", "East"], "default": "West"}]

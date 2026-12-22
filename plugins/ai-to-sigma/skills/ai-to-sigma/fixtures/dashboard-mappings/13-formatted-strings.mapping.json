@@ -10,10 +10,12 @@
       "columns": {
         "region": "STORE_REGION",
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         },
         "margin": {
-          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY]) / Sum([PRICE] * [QUANTITY]) * 100"
+          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY]) / Sum([PRICE] * [QUANTITY]) * 100",
+          "number_format": ",.1f"
         }
       },
       "sort": {
@@ -21,5 +23,21 @@
         "direction": "desc"
       }
     }
-  }
+  },
+  "charts": [
+    {
+      "dataset": "regionMargins",
+      "type": "composed",
+      "x": "region",
+      "y": [
+        "revenue",
+        "margin"
+      ],
+      "y2": [
+        "margin"
+      ],
+      "manifest_chart": 0,
+      "title": "Revenue and margin % by region"
+    }
+  ]
 }

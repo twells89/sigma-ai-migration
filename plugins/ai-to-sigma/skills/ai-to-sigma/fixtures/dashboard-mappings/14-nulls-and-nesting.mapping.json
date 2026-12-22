@@ -12,7 +12,8 @@
       "columns": {
         "store": "STORE_NAME",
         "profit": {
-          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY])"
+          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY])",
+          "number_format": "$,.0f"
         },
         "returns": {
           "agg": "SumIf([QUANTITY], [PRODUCT_FAMILY] = \"Party & Celebration\")"
@@ -40,7 +41,8 @@
           "bucket": "quarter"
         },
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         }
       },
       "filters": [
@@ -70,7 +72,8 @@
           "bucket": "quarter"
         },
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         }
       },
       "filters": [

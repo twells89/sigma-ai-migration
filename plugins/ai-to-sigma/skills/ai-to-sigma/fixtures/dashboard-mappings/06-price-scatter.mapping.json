@@ -11,10 +11,12 @@
       "columns": {
         "brand": "BRAND",
         "price": {
-          "agg": "Avg([PRICE])"
+          "agg": "Avg([PRICE])",
+          "number_format": "$,.2f"
         },
         "margin": {
-          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY]) / Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY]) / Sum([PRICE] * [QUANTITY])",
+          "number_format": ".1%"
         }
       },
       "filters": [

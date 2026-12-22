@@ -12,7 +12,8 @@
           "bucket": "day"
         },
         "orders": {
-          "agg": "CountDistinct([ORDER_NUMBER])"
+          "agg": "CountDistinct([ORDER_NUMBER])",
+          "number_format": ",.0f"
         }
       },
       "filters": [
@@ -41,7 +42,8 @@
           "format": "%m/%d/%Y"
         },
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         }
       },
       "filters": [
@@ -70,7 +72,8 @@
           "format": "%Y-%m-%dT00:00:00Z"
         },
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         }
       },
       "filters": [

@@ -193,7 +193,7 @@ def compare_rows(expected: list, actual: list, key: list, values: dict) -> list[
         seen[k(r)] = r
     want = {k(r): r for r in expected}
     if len(want) != len(expected):
-        out.append("the key does not identify rows in the expected-values element")
+        return ["the key does not identify rows in the expected-values element: add a key column"]
     out += [f"{x}: missing from the chart" for x in want if x not in seen]
     out += [f"{x}: only in the chart" for x in seen if x not in want]
     for x, r in want.items():

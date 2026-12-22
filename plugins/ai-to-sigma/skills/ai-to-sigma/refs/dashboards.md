@@ -36,7 +36,10 @@ data mapping is the work.
    `GET /v2/query/{queryId}/download`. For data keyed by more than one field, repeat
    `--key` (`--key region=STORE_REGION --key brand=BRAND`); text fields can be mapped too.
    Differences can mean the warehouse moved on since the chat: show them, don't hide them.
-5. **Screenshot** with MCP `screenshot` and compare with the original artifact.
+5. **Look at every page** and compare with the original artifact: MCP `screenshot`, or over REST
+   export the page (`{"pageId": …, "format": {"type": "png", "pixelWidth": 1200}}`) and download it.
+   Matching values don't make a readable chart: in one run all 15 dashboards matched, and three still
+   had a flat margin line, raw floats or a helper column showing.
 
 ## Generating the spec
 
@@ -48,8 +51,10 @@ controls sit there), then charts, KPIs and tables that read it. What the mapping
 - under `charts`, any chart the manifest can't describe (Chart.js, D3, Plotly);
 - under `kpis`, `tables` and `controls`, things artifacts don't list as charts.
 
-Not generated: KPI deltas, date-range controls, radar charts (built as bars), a second y axis,
-colors and number formats. Anything left out of the mapping is listed as skipped or in the notes.
+Give every measure a `number_format` (`"$,.0f"`, `".1%"`); without one it shows up to 2 decimals and
+no currency. In a combo chart, put a percentage or much smaller series under `y2`.
+
+Not generated: KPI deltas, date-range controls, radar charts (built as bars) and colors. Anything left out of the mapping is listed as skipped or in the notes.
 The 15 mappings in `fixtures/dashboard-mappings/` are worked examples. Generated from them, all 15
 dashboards matched custom-SQL values exactly in a live run (2026-12-22), including the control,
 top-N, sorting and filters inherited from the source table.
@@ -71,6 +76,10 @@ and matched their SQL; 13 of 15 on the first build. What the build needed:
   `scatter-chart`, `combo-chart` (Recharts `ComposedChart`: a `yAxis.columnIds` entry
   `{"columnId": …, "type": "line"}` draws that series as a line), `kpi-chart` (`value.columnId`),
   `table`. There is no radar chart: use a bar chart, or a table for many categories.
+- **Second axis:** `yAxis.columnIds` keeps every series, with its type; `yAxis2.columnIds` lists the
+  ids drawn on the right as plain strings (an object there is rejected).
+- **Columns** take `"format": {"kind": "number", "formatString": "$,.0f"}` (d3 formats) and
+  `"hidden": true`. A format doesn't change exported values.
 - **Scatter charts don't aggregate.** On a detail table they plot every row. Group first
   in a table element (one row per point) and point the scatter's `source` at it.
 - **Top-N** is a filter: `{"kind": "top-n", "columnId": …, "rankingFunction": "rank",

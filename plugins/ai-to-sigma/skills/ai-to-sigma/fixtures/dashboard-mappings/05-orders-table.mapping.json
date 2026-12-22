@@ -10,10 +10,12 @@
         "order": "ORDER_NUMBER",
         "brand": "BRAND",
         "qty": {
-          "agg": "Sum([QUANTITY])"
+          "agg": "Sum([QUANTITY])",
+          "number_format": ",.0f"
         },
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         }
       },
       "top": {

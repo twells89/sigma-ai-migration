@@ -10,13 +10,16 @@
       "columns": {
         "region": "STORE_REGION",
         "audio": {
-          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"Audio\")"
+          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"Audio\")",
+          "number_format": "$,.0f"
         },
         "video": {
-          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"TV & Home Theater\")"
+          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"TV & Home Theater\")",
+          "number_format": "$,.0f"
         },
         "mobile": {
-          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"Smart Phones\")"
+          "agg": "SumIf([PRICE] * [QUANTITY], [PRODUCT_FAMILY] = \"Smart Phones\")",
+          "number_format": "$,.0f"
         }
       }
     },
@@ -30,10 +33,12 @@
       "columns": {
         "region": "STORE_REGION",
         "cost": {
-          "agg": "Sum([COST] * [QUANTITY])"
+          "agg": "Sum([COST] * [QUANTITY])",
+          "number_format": "$,.0f"
         },
         "revenue": {
-          "agg": "Sum([PRICE] * [QUANTITY])"
+          "agg": "Sum([PRICE] * [QUANTITY])",
+          "number_format": "$,.0f"
         }
       }
     }

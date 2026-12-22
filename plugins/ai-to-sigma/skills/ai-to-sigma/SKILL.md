@@ -215,7 +215,8 @@ python3 scripts/app-package.py --manifest <app>.aam.json --mapping data-mapping.
 
 ## Phase 8 — Validate
 
-- **Look**: Sigma MCP `screenshot` of each workbook.
+- **Look**: Sigma MCP `screenshot` of each workbook, or export its pages as PNG over REST
+  (`refs/dashboards.md` step 5). Do this even when every value matches.
 - **Agents**: Sigma MCP `list_workbook_agents`, then `call_agent` with every golden
   prompt (over REST: `POST /v2/workbooks/{id}/agents/{agentId}` with
   `{"messages": [{"role": "user", "content": "…"}]}`). Answers can vary between runs: ask a
