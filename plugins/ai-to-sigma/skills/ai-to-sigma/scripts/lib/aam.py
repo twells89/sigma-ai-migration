@@ -219,7 +219,8 @@ def extract_tool_intents(text: str) -> list[dict[str, str]]:
         if re.search(pat, text, flags=re.I):
             out.append({"intent": intent, "sigma_target": target, "status": status})
     for name in CONNECTOR_NAMES:
-        if re.search(r"\b" + re.escape(name) + r"\b", low):
+        # letter/digit boundaries, so snake_case tool names (create_jira_issue) still count
+        if re.search(r"(?<![a-z0-9])" + re.escape(name) + r"(?![a-z0-9])", low):
             out.append({"intent": f"connector:{name}", "sigma_target": "mcp-connector (admin registers)", "status": "review"})
     return out
 
@@ -630,8 +631,15 @@ def assess_target(a: Asset, intents: list[dict[str, str]]) -> tuple[str, str, li
         for g in a.extra_gaps:
             gaps.append(g)
             fidelity = "partial" if fidelity == "direct" else fidelity
+        tool_names = " ".join(str(t.get("name", "")) for t in a.tools).lower()
         for i in intents:
-            if i["status"] == "gap":
+            if i["intent"].startswith("connector:"):
+                svc = i["intent"].split(":", 1)[1]
+                if svc not in tool_names:  # an attached MCP tool already has its own gap line
+                    gaps.append(f"Instructions use {svc.title()}, which no tool in the export provides: attach a Sigma "
+                                "MCP connector for it, or rewrite the instructions without it.")
+                    fidelity = "partial" if fidelity == "direct" else fidelity
+            elif i["status"] == "gap":
                 gaps.append(f"Instruction relies on '{i['intent']}', which Sigma agents do not have ({i['sigma_target']}).")
                 fidelity = "partial" if fidelity == "direct" else fidelity
         for k in a.knowledge:

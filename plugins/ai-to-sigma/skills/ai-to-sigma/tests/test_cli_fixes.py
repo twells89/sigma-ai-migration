@@ -261,5 +261,22 @@ class BuilderInputErrors(Tmp):
         self.assertIn('"description": "12345"', (self.d / "s.json").read_text())
 
 
+
+class LiveRoundFindings(Tmp):
+    """Found by the live agent run (workstream I)."""
+
+    def test_connector_inside_snake_case_tool_name(self):
+        intents = [i["intent"] for i in aam.extract_tool_intents("Create a ticket with the create_jira_issue tool.")]
+        self.assertIn("connector:jira", intents)
+
+    def test_connector_mentioned_only_in_instructions_is_a_gap(self):
+        d = self.d / "exports" / "claude" / "s"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("---\nname: s\n---\nPull the ticket history from the Zendesk connector.")
+        m = self.read(d)[0]
+        self.assertNotEqual(m["targets"]["sigma"]["fidelity"], "direct")
+        self.assertTrue(any("zendesk" in g.lower() for g in m["targets"]["sigma"]["gaps"]), m["targets"]["sigma"]["gaps"])
+
+
 if __name__ == "__main__":
     unittest.main()
