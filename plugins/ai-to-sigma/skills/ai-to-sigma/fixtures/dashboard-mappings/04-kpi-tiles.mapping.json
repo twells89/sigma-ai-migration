@@ -1,0 +1,49 @@
+{
+  "datasets": {
+    "kpis": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "COST",
+        "ORDER_NUMBER",
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        },
+        "profit": {
+          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY])"
+        },
+        "orders": {
+          "agg": "CountDistinct([ORDER_NUMBER])"
+        },
+        "avgOrderValue": {
+          "agg": "Sum([PRICE] * [QUANTITY]) / CountDistinct([ORDER_NUMBER])"
+        }
+      }
+    }
+  },
+  "kpis": [
+    {
+      "dataset": "kpis",
+      "value": "revenue",
+      "title": "Revenue"
+    },
+    {
+      "dataset": "kpis",
+      "value": "profit",
+      "title": "Profit"
+    },
+    {
+      "dataset": "kpis",
+      "value": "orders",
+      "title": "Orders"
+    },
+    {
+      "dataset": "kpis",
+      "value": "avgOrderValue",
+      "title": "Avg order value"
+    }
+  ]
+}

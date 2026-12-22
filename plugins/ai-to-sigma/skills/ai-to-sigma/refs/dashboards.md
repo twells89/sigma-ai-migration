@@ -38,6 +38,22 @@ data mapping is the work.
    Differences can mean the warehouse moved on since the chat: show them, don't hide them.
 5. **Screenshot** with MCP `screenshot` and compare with the original artifact.
 
+## Generating the spec
+
+`scripts/build-dashboard-spec.py --manifest <m> --mapping <map> --folder-id <id> --out <spec>` writes
+the code-rep body for one dashboard. It makes one hidden source table per dataset (row filters and
+controls sit there), then charts, KPIs and tables that read it. What the mapping must say:
+- which table and column or formula each field is; no names are guessed;
+- under `derived`, which dataset `topFive`, `filtered` or `joined` is computed from;
+- under `charts`, any chart the manifest can't describe (Chart.js, D3, Plotly);
+- under `kpis`, `tables` and `controls`, things artifacts don't list as charts.
+
+Not generated: KPI deltas, date-range controls, radar charts (built as bars), a second y axis,
+colors and number formats. Anything left out of the mapping is listed as skipped or in the notes.
+The 15 mappings in `fixtures/dashboard-mappings/` are worked examples. Generated from them, all 15
+dashboards matched custom-SQL values exactly in a live run (2026-12-22), including the control,
+top-N, sorting and filters inherited from the source table.
+
 ## Pitfalls seen in testing
 - **Multi-series bars default to stacked.** A chart drawn side by side needs
   `set_stacking('none')`.

@@ -1,0 +1,122 @@
+{
+  "datasets": {
+    "storeScores": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "COST",
+        "DATE",
+        "PRICE",
+        "PRODUCT_FAMILY",
+        "QUANTITY"
+      ],
+      "columns": {
+        "store": "STORE_NAME",
+        "profit": {
+          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY])"
+        },
+        "returns": {
+          "agg": "SumIf([QUANTITY], [PRODUCT_FAMILY] = \"Party & Celebration\")"
+        },
+        "rating": {
+          "agg": "AvgIf([PRICE], [PRODUCT_FAMILY] = \"Refurbished MP3\" and [DATE] >= Date(\"2026-12-01\"))"
+        }
+      },
+      "sort": {
+        "by": "store",
+        "direction": "asc"
+      }
+    },
+    "West": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "DATE",
+        "PRICE",
+        "QUANTITY",
+        "STORE_REGION"
+      ],
+      "columns": {
+        "quarter": {
+          "date": "DATE",
+          "bucket": "quarter"
+        },
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        }
+      },
+      "filters": [
+        {
+          "column": "STORE_REGION",
+          "in": [
+            "West"
+          ]
+        }
+      ],
+      "sort": {
+        "by": "quarter",
+        "direction": "asc"
+      }
+    },
+    "East": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "DATE",
+        "PRICE",
+        "QUANTITY",
+        "STORE_REGION"
+      ],
+      "columns": {
+        "quarter": {
+          "date": "DATE",
+          "bucket": "quarter"
+        },
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        }
+      },
+      "filters": [
+        {
+          "column": "STORE_REGION",
+          "in": [
+            "East"
+          ]
+        }
+      ],
+      "sort": {
+        "by": "quarter",
+        "direction": "asc"
+      }
+    }
+  },
+  "charts": [
+    {
+      "dataset": "West",
+      "type": "line",
+      "x": "quarter",
+      "y": [
+        "revenue"
+      ],
+      "title": "West revenue by quarter"
+    },
+    {
+      "dataset": "East",
+      "type": "line",
+      "x": "quarter",
+      "y": [
+        "revenue"
+      ],
+      "title": "East revenue by quarter"
+    }
+  ],
+  "tables": [
+    {
+      "dataset": "storeScores",
+      "fields": [
+        "store",
+        "profit",
+        "returns",
+        "rating"
+      ],
+      "title": "Store scores"
+    }
+  ]
+}
