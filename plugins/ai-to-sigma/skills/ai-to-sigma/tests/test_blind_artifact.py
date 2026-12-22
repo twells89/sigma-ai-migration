@@ -55,10 +55,17 @@ class Migration(unittest.TestCase):
         contents, b = dashboards.build(m, mapping, SRC.read_text())
         kinds = [e["kind"] for e in contents["elements"] if "-data-" not in e["id"]]
         self.assertEqual({k: kinds.count(k) for k in set(kinds)},
-                         {"control": 1, "kpi-chart": 4, "bar-chart": 4, "line-chart": 2, "table": 1})
+                         {"control": 1, "kpi-chart": 4, "bar-chart": 4, "line-chart": 2, "table": 1, "text": 10})
         self.assertEqual(b.skipped, [])
         (ctl,) = [e for e in contents["elements"] if e["kind"] == "control"]
         self.assertEqual(len(ctl["filters"]), 3)
+        text = " ".join(e["body"] for e in contents["elements"] if e["kind"] == "text")
+        self.assertIn("Escalations are creeping up", text)   # one of the outcomes...
+        self.assertIn("Escalations: no clear trend yet", text)  # ...chosen by the data, not frozen
+        # a team comparison must not follow the team filter
+        filtered = {f["source"]["elementId"] for f in ctl["filters"]}
+        names = {e["name"]: e["id"] for e in contents["elements"] if "-data-" in e["id"]}
+        self.assertNotIn(next(i for n, i in names.items() if "ALL_TEAMS" in n.upper().replace(" ", "_")), filtered)
 
 
 class CsvText(unittest.TestCase):

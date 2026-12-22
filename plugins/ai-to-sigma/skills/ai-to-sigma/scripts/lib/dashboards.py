@@ -30,10 +30,11 @@ BUCKETS = {"month": "%Y-%m", "day": "%Y-%m-%d", "quarter": None}
 DATASET_KEYS = {"table", "sql", "connection", "source_columns", "columns", "filters", "top", "sort"}
 DERIVED_KEYS = {"from", "source_columns", "columns", "filters", "top", "sort"}
 CHART_KEYS = {"dataset", "type", "x", "y", "title", "manifest_chart", "stacking", "orientation", "y2"}
-TOP_KEYS = {"title", "dataset", "value"}
+TOP_KEYS = {"title", "dataset", "value", "note"}
+TEXT_KEYS = {"title", "items"}
 TABLE_KEYS = {"title", "dataset", "fields"}
 CONTROL_KEYS = {"also", "title", "dataset", "field", "values", "default"}
-ROOT_KEYS = {"title", "datasets", "derived", "charts", "kpis", "tables", "controls"}
+ROOT_KEYS = {"title", "datasets", "derived", "charts", "kpis", "tables", "controls", "texts"}
 
 
 class MappingError(SystemExit):
@@ -113,7 +114,7 @@ class Field:
     """One mapped field. kind is "dim" (row level) or "agg"."""
 
     def __init__(self, name: str, spec: Any, where: str):
-        self.name, self.column, self.number_format = name, None, None
+        self.name, self.label, self.column, self.number_format = name, name, None, None
         if isinstance(spec, str):
             self.kind, self.column = "dim", _text(spec, where)
             self.formula = f"[{spec}]"
@@ -121,14 +122,20 @@ class Field:
                 fail(f"{where}: a string value is a warehouse column name; write formulas as "
                      '{"formula": ...} or {"agg": ...}')
             return
-        _obj(spec, where, {"formula", "agg", "date", "bucket", "format", "number_format"})
+        _obj(spec, where, {"formula", "agg", "date", "bucket", "format", "number_format", "label", "text"})
+        self.label = _text(spec["label"], f"{where}.label") if "label" in spec else name
+        if "[" in self.label or "]" in self.label or "/" in self.label:
+            fail(f"{where}.label can't contain [, ] or /")
+        is_text = spec.get("text", False)
+        if not isinstance(is_text, bool) or (is_text and ("agg" not in spec or "number_format" in spec)):
+            fail(f'{where}: "text": true marks an "agg" formula that returns words, without a number_format')
         fmt = spec.get("number_format")
         if "number_format" in spec:
             if "date" in spec:
                 fail(f'{where}: "number_format" doesn\'t go with "date"')
             if not isinstance(fmt, str) or not NUMBER_FORMAT_RE.fullmatch(fmt):
                 fail(f'{where}.number_format must be a d3 number format such as "$,.0f", ".1%" or ",.2f" (got {fmt!r})')
-        self.number_format = fmt or (DEFAULT_NUMBER_FORMAT if "agg" in spec else None)
+        self.number_format = fmt or (DEFAULT_NUMBER_FORMAT if "agg" in spec and not is_text else None)
         forms = [k for k in ("formula", "agg", "date") if k in spec]
         if len(forms) != 1:
             fail(f'{where} needs exactly one of "formula", "agg" or "date"')
@@ -290,6 +297,18 @@ class Mapping:
 
         self.charts = entries("charts", CHART_KEYS)
         self.kpis = entries("kpis", TOP_KEYS)
+        self.texts = _list(raw.get("texts", []), '"texts"')
+        for i, t in enumerate(self.texts):
+            _obj(t, f"texts[{i}]", TEXT_KEYS)
+            items = _list(t.get("items"), f"texts[{i}].items")
+            if not items:
+                fail(f"texts[{i}].items is empty")
+            for j, it in enumerate(items):
+                _obj(it, f"texts[{i}].items[{j}]", {"head", "body"})
+                for k in it:
+                    _text(it[k], f"texts[{i}].items[{j}].{k}")
+                if not it:
+                    fail(f"texts[{i}].items[{j}] needs a head or a body")
         self.tables = entries("tables", TABLE_KEYS)
         self.controls = entries("controls", CONTROL_KEYS)
         for i, c in enumerate(self.charts):
@@ -399,6 +418,7 @@ class Builder:
         self.skipped: list[str] = []
         self.notes: list[str] = []
         self.used: dict[str, set[str]] = {}
+        self.note_of: dict[str, str] = {}  # KPI element id -> the text element under it
 
     def new_id(self, what: str) -> str:
         self.counts[what] = self.counts.get(what, 0) + 1
@@ -460,7 +480,7 @@ class Builder:
         for r in refs(f.formula):
             self.passthrough(base, ds.path[-1], r)
         self.used.setdefault(ds.name, set()).add(field)
-        col = {"id": f"{eid}-{slug(field)}-{list(ds.fields).index(field) + 1}", "name": field,
+        col = {"id": f"{eid}-{slug(field)}-{list(ds.fields).index(field) + 1}", "name": f.label,
                "formula": formula or qualify(f.formula, base["name"])}
         if f.number_format:
             col["format"] = {"kind": "number", "formatString": f.number_format}
@@ -600,7 +620,7 @@ class Builder:
         eid = self.new_id("chart")
         points = []
         for f in grain[:1] + measures:
-            ref = f"[{sname}/{f}]"
+            ref = f"[{sname}/{ds.fields[f].label}]"
             points.append(self.column(eid, ds, base, f, f"Max({ref})" if f in ys else ref))
         el = {"id": eid, "kind": "scatter-chart", "name": name, "source": {"kind": "table", "elementId": sid},
               "columns": points, "color": {"by": "category", "column": points[0]["id"]},
@@ -615,8 +635,46 @@ class Builder:
         if ds.top:
             self.notes.append(f"KPI {k['value']}: the dataset's top-N is not applied to a KPI.")
         col = self.column(eid, ds, base, k["value"])
+        if k.get("note"):
+            nid = self.new_id("note")
+            self.elements.append({"id": nid, "kind": "text", "body": self.render(k["note"], f"note of KPI {k['value']}")})
+            self.note_of[eid] = nid
         self.add(self.element(eid, "kpi-chart", k.get("title") or k["value"], base, [col],
                               value={"columnId": col["id"]}), "kpi", f"dataset {ds.name}: {k['value']}")
+
+    def render(self, template: str, where: str) -> str:
+        """Text with {{dataset.field}} replaced by the field's live formula: {{formula | format}}."""
+        parts = re.split(r"\{\{(.*?)\}\}", _text(template, where))
+        if any("{{" in p or "}}" in p for p in parts[0::2]):
+            fail(f"{where}: unmatched {{{{ or }}}}")
+        for i in range(1, len(parts), 2):
+            dname, _, field = parts[i].strip().partition(".")
+            ds = self.m.datasets.get(dname)
+            if ds is None or field not in ds.fields:
+                fail(f"{where}: {{{{{parts[i]}}}}} must name a mapped field as {{{{dataset.field}}}}")
+            f = ds.fields[field]
+            if f.kind != "agg":
+                fail(f"{where}: {{{{{parts[i]}}}}} is row level; text needs an \"agg\" field")
+            base = self.base(ds)
+            for r in refs(f.formula):
+                self.passthrough(base, ds.path[-1], r)
+            self.used.setdefault(ds.name, set()).add(field)
+            parts[i] = "{{" + qualify(f.formula, base["name"]) + (f" | {f.number_format}" if f.number_format else "") + "}}"
+        return "".join(parts)
+
+    def text(self, t: dict) -> None:
+        """A heading and one text element per point."""
+        if t.get("title"):
+            eid = self.new_id("text")
+            self.elements.append({"id": eid, "kind": "text", "body": "## " + self.render(t["title"], "a text title")})
+            self.placed.append((eid, "heading"))
+        for n, it in enumerate(t["items"], 1):
+            eid = self.new_id("text")
+            head = f"**{n}. {self.render(it['head'], 'a text head')}**" if it.get("head") else ""
+            body = self.render(it["body"], "a text body") if it.get("body") else ""
+            self.elements.append({"id": eid, "kind": "text", "body": "\n\n".join(x for x in (head, body) if x)})
+            self.placed.append((eid, "point"))
+        self.built.append(f"text \"{t.get('title', '')}\" ({len(t['items'])} point(s), numbers live)")
 
     def table(self, t: dict) -> None:
         ds = self.m.datasets[t["dataset"]]
@@ -691,7 +749,7 @@ class Builder:
             out.append(f'<Page type="grid" gridTemplateColumns="repeat(24, 1fr)" gridTemplateRows="auto" '
                        f'id={quoteattr(pid)}>')
             row = 1
-            for group, height, per_row in (("control", 3, 4), ("kpi", 6, 4), ("chart", 12, 1), ("table", 12, 1)):
+            for group, height, per_row in (("control", 3, 4), ("heading", 2, 1), ("point", 5, 3), ("kpi", 6, 4), ("chart", 12, 1), ("table", 12, 1)):
                 ids = [e for e, g in items if g == group]
                 for start in range(0, len(ids), per_row):
                     chunk = ids[start:start + per_row]
@@ -700,6 +758,11 @@ class Builder:
                         out.append(f'  <Element elementId={quoteattr(eid)} gridColumn="{i * width + 1} / '
                                    f'{(i + 1) * width + 1}" gridRow="{row} / {row + height}"/>')
                     row += height
+                    notes = [(i, self.note_of[e]) for i, e in enumerate(chunk) if e in self.note_of]
+                    for i, nid in notes:
+                        out.append(f'  <Element elementId={quoteattr(nid)} gridColumn="{i * width + 1} / '
+                                   f'{(i + 1) * width + 1}" gridRow="{row} / {row + 2}"/>')
+                    row += 2 if notes else 0
             out.append("</Page>")
         return "\n".join(out) + "\n"
 
@@ -732,6 +795,8 @@ def build(manifest: dict, mapping_raw: Any, src: str | None, name: str | None = 
 
     for c in mapping.controls:
         b.control(c)
+    for t in mapping.texts:
+        b.text(t)
     for k in mapping.kpis:
         b.kpi(k)
 

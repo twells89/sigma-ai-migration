@@ -22,11 +22,13 @@
         "team": "AGENT_TEAM",
         "calls": {
           "agg": "Count([CALL_ID])",
-          "number_format": ",.0f"
+          "number_format": ",.0f",
+          "label": "Calls"
         },
         "calls_per_day": {
           "agg": "Count([CALL_ID]) / CountDistinct([CALL_DATE])",
-          "number_format": ",.0f"
+          "number_format": ",.0f",
+          "label": "Calls per day"
         },
         "escalated": {
           "agg": "CountIf([WAS_ESCALATED])",
@@ -34,39 +36,109 @@
         },
         "escalation_rate": {
           "agg": "CountIf([WAS_ESCALATED]) / Count([CALL_ID])",
-          "number_format": ".1%"
+          "number_format": ".1%",
+          "label": "Escalation rate"
         },
         "avg_wait_min": {
           "agg": "Avg(DateDiff(\"second\", [CALL_RECEIVED], [CALL_START])) / 60",
-          "number_format": ",.2f"
+          "number_format": ",.2f",
+          "label": "Wait (min)"
         },
         "avg_handle_min": {
           "agg": "Avg(DateDiff(\"second\", [CALL_START], [CALL_END])) / 60",
-          "number_format": ",.2f"
+          "number_format": ",.2f",
+          "label": "Handle (min)"
         },
         "Account Support": {
           "agg": "CountIf([AGENT_TEAM] = \"Account Support\") / CountDistinct([CALL_DATE])",
           "number_format": ",.0f"
         },
         "Account Support rate": {
-          "agg": "CountIf([AGENT_TEAM] = \"Account Support\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Account Support\")",
-          "number_format": ".1%"
+          "agg": "If(CountIf([AGENT_TEAM] = \"Account Support\") > 0, CountIf([AGENT_TEAM] = \"Account Support\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Account Support\"), Null)",
+          "number_format": ".1%",
+          "label": "Account Support"
         },
         "Card Services": {
           "agg": "CountIf([AGENT_TEAM] = \"Card Services\") / CountDistinct([CALL_DATE])",
           "number_format": ",.0f"
         },
         "Card Services rate": {
-          "agg": "CountIf([AGENT_TEAM] = \"Card Services\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Card Services\")",
-          "number_format": ".1%"
+          "agg": "If(CountIf([AGENT_TEAM] = \"Card Services\") > 0, CountIf([AGENT_TEAM] = \"Card Services\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Card Services\"), Null)",
+          "number_format": ".1%",
+          "label": "Card Services"
         },
         "Fraud Detection": {
           "agg": "CountIf([AGENT_TEAM] = \"Fraud Detection\") / CountDistinct([CALL_DATE])",
           "number_format": ",.0f"
         },
         "Fraud Detection rate": {
-          "agg": "CountIf([AGENT_TEAM] = \"Fraud Detection\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Fraud Detection\")",
-          "number_format": ".1%"
+          "agg": "If(CountIf([AGENT_TEAM] = \"Fraud Detection\") > 0, CountIf([AGENT_TEAM] = \"Fraud Detection\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Fraud Detection\"), Null)",
+          "number_format": ".1%",
+          "label": "Fraud Detection"
+        },
+        "first_per_day": {
+          "agg": "CountIf([CALL_DATE] < Date(\"2024-08-01\")) / CountDistinct(If([CALL_DATE] < Date(\"2024-08-01\"), [CALL_DATE]))",
+          "number_format": ",.0f"
+        },
+        "last_per_day": {
+          "agg": "CountIf([CALL_DATE] >= Date(\"2025-02-01\")) / CountDistinct(If([CALL_DATE] >= Date(\"2025-02-01\"), [CALL_DATE]))",
+          "number_format": ",.0f"
+        },
+        "volume_change": {
+          "agg": "(CountIf([CALL_DATE] >= Date(\"2025-02-01\")) / CountDistinct(If([CALL_DATE] >= Date(\"2025-02-01\"), [CALL_DATE]))) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) / CountDistinct(If([CALL_DATE] < Date(\"2024-08-01\"), [CALL_DATE]))) - 1",
+          "number_format": "+.1%",
+          "label": "Volume change"
+        },
+        "first_wait": {
+          "agg": "Avg(If([CALL_DATE] < Date(\"2024-08-01\"), DateDiff(\"second\", [CALL_RECEIVED], [CALL_START]))) / 60",
+          "number_format": ",.2f"
+        },
+        "last_wait": {
+          "agg": "Avg(If([CALL_DATE] >= Date(\"2025-02-01\"), DateDiff(\"second\", [CALL_RECEIVED], [CALL_START]))) / 60",
+          "number_format": ",.2f"
+        },
+        "wait_change": {
+          "agg": "Avg(If([CALL_DATE] >= Date(\"2025-02-01\"), DateDiff(\"second\", [CALL_RECEIVED], [CALL_START]))) / 60 - Avg(If([CALL_DATE] < Date(\"2024-08-01\"), DateDiff(\"second\", [CALL_RECEIVED], [CALL_START]))) / 60",
+          "number_format": "+.2f"
+        },
+        "handle_change": {
+          "agg": "Avg(If([CALL_DATE] >= Date(\"2025-02-01\"), DateDiff(\"second\", [CALL_START], [CALL_END]))) / 60 - Avg(If([CALL_DATE] < Date(\"2024-08-01\"), DateDiff(\"second\", [CALL_START], [CALL_END]))) / 60",
+          "number_format": "+.2f"
+        },
+        "first_rate": {
+          "agg": "CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] < Date(\"2024-08-01\"))",
+          "number_format": ".2%"
+        },
+        "last_rate": {
+          "agg": "CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] >= Date(\"2025-02-01\"))",
+          "number_format": ".2%"
+        },
+        "rate_change": {
+          "agg": "(CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] >= Date(\"2025-02-01\")) - CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] < Date(\"2024-08-01\"))) * 100",
+          "number_format": "+.2f",
+          "label": "Escalation change (pts)"
+        },
+        "volume_says": {
+          "agg": "If(Abs((CountIf([CALL_DATE] >= Date(\"2025-02-01\")) / CountDistinct(If([CALL_DATE] >= Date(\"2025-02-01\"), [CALL_DATE]))) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) / CountDistinct(If([CALL_DATE] < Date(\"2024-08-01\"), [CALL_DATE]))) - 1) < 0.03, \"Demand is steady\", (CountIf([CALL_DATE] >= Date(\"2025-02-01\")) / CountDistinct(If([CALL_DATE] >= Date(\"2025-02-01\"), [CALL_DATE]))) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) / CountDistinct(If([CALL_DATE] < Date(\"2024-08-01\"), [CALL_DATE]))) - 1 > 0, \"Demand is up\", \"Demand is down\")",
+          "text": true
+        },
+        "rate_says": {
+          "agg": "If(Abs((CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] >= Date(\"2025-02-01\")) - CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] < Date(\"2024-08-01\"))) / Sqrt(((CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) + CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED])) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) + CountIf([CALL_DATE] >= Date(\"2025-02-01\")))) * (1 - ((CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) + CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED])) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) + CountIf([CALL_DATE] >= Date(\"2025-02-01\"))))) * (1 / CountIf([CALL_DATE] < Date(\"2024-08-01\")) + 1 / CountIf([CALL_DATE] >= Date(\"2025-02-01\"))))) < 2, \"Escalations: no clear trend yet\", (CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] >= Date(\"2025-02-01\")) - CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] < Date(\"2024-08-01\"))) / Sqrt(((CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) + CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED])) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) + CountIf([CALL_DATE] >= Date(\"2025-02-01\")))) * (1 - ((CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) + CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED])) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) + CountIf([CALL_DATE] >= Date(\"2025-02-01\"))))) * (1 / CountIf([CALL_DATE] < Date(\"2024-08-01\")) + 1 / CountIf([CALL_DATE] >= Date(\"2025-02-01\")))) > 0, \"Escalations are creeping up\", \"Escalations are easing\")",
+          "text": true
+        },
+        "rate_advice": {
+          "agg": "If(Abs((CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] >= Date(\"2025-02-01\")) - CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] < Date(\"2024-08-01\"))) / Sqrt(((CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) + CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED])) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) + CountIf([CALL_DATE] >= Date(\"2025-02-01\")))) * (1 - ((CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) + CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED])) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) + CountIf([CALL_DATE] >= Date(\"2025-02-01\"))))) * (1 / CountIf([CALL_DATE] < Date(\"2024-08-01\")) + 1 / CountIf([CALL_DATE] >= Date(\"2025-02-01\"))))) < 2, \"A change that size is within normal noise, so don't call it a trend.\", \"That is more than chance would explain. Watch it.\")",
+          "text": true
+        },
+        "rate_signal": {
+          "agg": "If(Abs((CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] >= Date(\"2025-02-01\")) - CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) / CountIf([CALL_DATE] < Date(\"2024-08-01\"))) / Sqrt(((CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) + CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED])) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) + CountIf([CALL_DATE] >= Date(\"2025-02-01\")))) * (1 - ((CountIf([CALL_DATE] < Date(\"2024-08-01\") and [WAS_ESCALATED]) + CountIf([CALL_DATE] >= Date(\"2025-02-01\") and [WAS_ESCALATED])) / (CountIf([CALL_DATE] < Date(\"2024-08-01\")) + CountIf([CALL_DATE] >= Date(\"2025-02-01\"))))) * (1 / CountIf([CALL_DATE] < Date(\"2024-08-01\")) + 1 / CountIf([CALL_DATE] >= Date(\"2025-02-01\"))))) < 2, \"noise\", \"real\")",
+          "label": "Is it real?",
+          "text": true
+        },
+        "center_rate": {
+          "agg": "CountIf([WAS_ESCALATED]) / Count([CALL_ID])",
+          "number_format": ".1%",
+          "label": "All shown"
         }
       },
       "filters": [
@@ -80,7 +152,8 @@
       "connection": "<CONNECTION_ID>",
       "sql": "select c.AGENT_TEAM, e.ESCALATION_REASON as REASON, e.ESCALATION_LEVEL as LEVEL from FUN.CALL_CENTER.CALLS_LOG c join FUN.CALL_CENTER.ESCALATIONS e on c.ESCALATION_ID = e.ESCALATION_ID where c.CALL_DATE >= '2024-05-01'",
       "source_columns": [
-        "LEVEL"
+        "LEVEL",
+        "REASON"
       ],
       "columns": {
         "reason": "REASON",
@@ -91,20 +164,100 @@
         },
         "minor": {
           "agg": "CountIf([LEVEL] = \"minor\")",
-          "number_format": ",.0f"
+          "number_format": ",.0f",
+          "label": "Minor"
         },
         "major": {
           "agg": "CountIf([LEVEL] = \"major\")",
-          "number_format": ",.0f"
+          "number_format": ",.0f",
+          "label": "Major"
         },
         "critical": {
           "agg": "CountIf([LEVEL] = \"critical\")",
+          "number_format": ",.0f",
+          "label": "Critical"
+        },
+        "asked": {
+          "agg": "CountIf([REASON] = \"customer request\")",
           "number_format": ",.0f"
+        },
+        "asked_share": {
+          "agg": "CountIf([REASON] = \"customer request\") / Count([REASON])",
+          "number_format": ".0%"
         }
       },
       "sort": {
         "by": "escalations",
         "direction": "desc"
+      }
+    },
+    "ALL_TEAMS": {
+      "table": "<CONNECTION_ID>:FUN.CALL_CENTER.CALLS_LOG",
+      "source_columns": [
+        "CALL_ID",
+        "CALL_DATE",
+        "WAS_ESCALATED",
+        "AGENT_TEAM"
+      ],
+      "filters": [
+        {
+          "column": "CALL_DATE",
+          "from": "2024-05-01"
+        }
+      ],
+      "columns": {
+        "fd_calls": {
+          "agg": "(CountIf([AGENT_TEAM] = \"Fraud Detection\") / Count([CALL_ID]))",
+          "number_format": ".0%"
+        },
+        "fd_esc": {
+          "agg": "(CountIf([AGENT_TEAM] = \"Fraud Detection\" and [WAS_ESCALATED]) / CountIf([WAS_ESCALATED]))",
+          "number_format": ".0%"
+        },
+        "fd_rate": {
+          "agg": "CountIf([AGENT_TEAM] = \"Fraud Detection\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Fraud Detection\")",
+          "number_format": ".1%"
+        },
+        "other_rate": {
+          "agg": "CountIf([AGENT_TEAM] != \"Fraud Detection\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] != \"Fraud Detection\")",
+          "number_format": ".1%"
+        },
+        "says": {
+          "agg": "If((CountIf([AGENT_TEAM] = \"Fraud Detection\" and [WAS_ESCALATED]) / CountIf([WAS_ESCALATED])) > 1.2 * (CountIf([AGENT_TEAM] = \"Fraud Detection\") / Count([CALL_ID])), \"Fraud Detection drives an outsized share of escalations\", \"Fraud Detection escalates about its share\")",
+          "text": true
+        }
+      }
+    },
+    "TOP_MERCHANTS": {
+      "connection": "<CONNECTION_ID>",
+      "sql": "select MERCHANT_NAME, count(*) as CALLS, sum(FRAUD_FLAGGED) as FLAGGED, row_number() over (order by sum(FRAUD_FLAGGED) desc, MERCHANT_NAME) as RN from FUN.CALL_CENTER.CALLS_LOG where CALL_DATE >= '2024-05-01' and MERCHANT_NAME <> 'unknown merchant' group by 1 qualify RN <= 12",
+      "source_columns": [
+        "MERCHANT_NAME",
+        "CALLS",
+        "FLAGGED",
+        "RN"
+      ],
+      "columns": {
+        "name": {
+          "agg": "Max(If([RN] = 1, [MERCHANT_NAME]))",
+          "text": true
+        },
+        "flagged": {
+          "agg": "SumIf([FLAGGED], [RN] = 1)",
+          "number_format": ",.0f"
+        },
+        "calls": {
+          "agg": "SumIf([CALLS], [RN] = 1)",
+          "number_format": ",.0f"
+        },
+        "rate": {
+          "agg": "SumIf([FLAGGED], [RN] = 1) / SumIf([CALLS], [RN] = 1)",
+          "number_format": ".1%"
+        },
+        "rest_rate": {
+          "agg": "SumIf([FLAGGED], [RN] > 1) / SumIf([CALLS], [RN] > 1)",
+          "number_format": ".1%"
+        }
       }
     }
   },
@@ -164,7 +317,7 @@
         "Account Support rate",
         "Card Services rate",
         "Fraud Detection rate",
-        "escalation_rate"
+        "center_rate"
       ],
       "title": "Escalation rate by month"
     },
@@ -218,22 +371,26 @@
     {
       "dataset": "MONTHLY",
       "value": "calls",
-      "title": "Calls, 12 months"
+      "title": "Calls, 12 months",
+      "note": "{{MONTHLY.calls_per_day}} a day; {{MONTHLY.volume_change}} (last 3 months vs first 3)"
     },
     {
       "dataset": "MONTHLY",
       "value": "avg_wait_min",
-      "title": "Average wait (min)"
+      "title": "Average wait (min)",
+      "note": "{{MONTHLY.wait_change}} min, last 3 months vs first 3"
     },
     {
       "dataset": "MONTHLY",
       "value": "escalation_rate",
-      "title": "Escalation rate"
+      "title": "Escalation rate",
+      "note": "{{MONTHLY.rate_change}} points, last 3 months vs first 3"
     },
     {
       "dataset": "MONTHLY",
       "value": "avg_handle_min",
-      "title": "Average handle time (min)"
+      "title": "Average handle time (min)",
+      "note": "{{MONTHLY.handle_change}} min, last 3 months vs first 3"
     }
   ],
   "tables": [
@@ -242,9 +399,11 @@
       "fields": [
         "team",
         "calls",
-        "calls_per_day",
+        "volume_change",
         "avg_wait_min",
         "escalation_rate",
+        "rate_change",
+        "rate_signal",
         "avg_handle_min"
       ],
       "title": "Team scorecard, 12 months"
@@ -263,6 +422,33 @@
       "also": [
         "REASONS",
         "MERCHANTS"
+      ]
+    }
+  ],
+  "texts": [
+    {
+      "title": "What to say in the meeting",
+      "items": [
+        {
+          "head": "{{MONTHLY.volume_says}}",
+          "body": "{{MONTHLY.first_per_day}} calls a day in May–Jul 2024 vs {{MONTHLY.last_per_day}} in Feb–Apr 2025 ({{MONTHLY.volume_change}}). Average wait went from {{MONTHLY.first_wait}} to {{MONTHLY.last_wait}} minutes."
+        },
+        {
+          "head": "{{MONTHLY.rate_says}}",
+          "body": "{{MONTHLY.first_rate}} of calls in the first three months, {{MONTHLY.last_rate}} in the last three ({{MONTHLY.rate_change}} points). {{MONTHLY.rate_advice}}"
+        },
+        {
+          "head": "{{ALL_TEAMS.says}}",
+          "body": "{{ALL_TEAMS.fd_calls}} of all calls but {{ALL_TEAMS.fd_esc}} of escalations: {{ALL_TEAMS.fd_rate}} of its calls escalate vs {{ALL_TEAMS.other_rate}} for the other two teams."
+        },
+        {
+          "head": "{{REASONS.asked_share}} of escalations are because the customer asked",
+          "body": "{{REASONS.asked}} of {{REASONS.escalations}}. Ask why they ask: the data doesn't say."
+        },
+        {
+          "head": "{{TOP_MERCHANTS.name}} is the merchant to chase (all teams)",
+          "body": "{{TOP_MERCHANTS.flagged}} fraud-flagged calls, {{TOP_MERCHANTS.rate}} of its {{TOP_MERCHANTS.calls}}, vs {{TOP_MERCHANTS.rest_rate}} across the other 11 merchants in the top 12."
+        }
       ]
     }
   ]

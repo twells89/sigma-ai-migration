@@ -38,7 +38,9 @@ from Sigma MCP `describe`; the script never invents one):
   "charts":  [{"dataset": "d", "type": "bar", "x": "field", "y": ["field"], "title": "t",
                "manifest_chart": 0, "stacking": "none|stacked", "orientation": "horizontal",
                "y2": ["field"]}],                 composed only: y fields drawn on a second axis
-  "kpis":    [{"dataset": "d", "value": "agg field", "title": "Revenue"}],
+  "kpis":    [{"dataset": "d", "value": "agg field", "title": "Revenue",
+               "note": "{{d.change}} vs last quarter"}],      optional live text under the tile
+  "texts":   [{"title": "Talking points", "items": [{"head": "…", "body": "{{d.revenue}} in total"}]}],
   "tables":  [{"dataset": "d", "fields": ["a", "b"], "title": "t"}],
   "controls": [{"dataset": "d", "field": "region", "values": ["West", "East"], "default": "West"}]
 }
@@ -46,6 +48,10 @@ from Sigma MCP `describe`; the script never invents one):
 Instead of "table", a dataset can read a query, for joins: "connection": "<connectionId>", "sql":
 "SELECT …" (one statement); "columns" and formulas then name the query's output columns.
 A control's "also": ["other dataset"] filters more datasets that have the same field.
+
+In text, {{dataset.field}} becomes that agg field's live formula, so it follows filters and new
+data. Words that make a claim should be a field too: {"agg": "If(… > 0, \"up\", \"down\")", "text": true}.
+"label" on a column sets the name shown in tables, legends and tooltips.
 
 "derived" says which dataset a computed chart variable (topFive, joined, filtered) comes from;
 without it that chart is skipped. "charts" declares what the manifest can't say (Chart.js, D3,

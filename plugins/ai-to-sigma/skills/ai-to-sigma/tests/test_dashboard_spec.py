@@ -339,6 +339,71 @@ class Readable(Base):
                 self.build("13-formatted-strings", mapping=raw)
 
 
+class LiveText(Base):
+    def mapped(self, **over):
+        raw = self.mapping("04-kpi-tiles")
+        (name, ds), = raw["datasets"].items()
+        ds["columns"]["big"] = {"agg": 'If(Sum([PRICE]) > 5, "Up", "Flat")', "text": True}
+        self.ds, raw["kpis"][0]["note"] = name, "was {{%s.%s}}" % (name, raw["kpis"][0]["value"])
+        raw["texts"] = [{"title": "What to say", "items": [
+            {"head": "Demand is {{%s.big}}" % name, "body": "{{%s.%s}} in total" % (name, raw["kpis"][0]["value"])}]}]
+        raw.update(over)
+        return raw
+
+    def texts(self, raw):
+        contents, _ = self.build("04-kpi-tiles", mapping=raw)
+        return contents, [e for e in contents["elements"] if e["kind"] == "text"]
+
+    def test_numbers_and_claims_are_formulas(self):
+        raw = self.mapped()
+        contents, texts = self.texts(raw)
+        base = [e for e in contents["elements"] if "-data-" in e["id"]][0]["name"]
+        body = " ".join(t["body"] for t in texts)
+        self.assertIn('{{If(Sum([%s/PRICE]) > 5, "Up", "Flat")}}' % base, body)
+        fmt = raw["datasets"][self.ds]["columns"][raw["kpis"][0]["value"]].get("number_format", ",.2~f")
+        self.assertRegex(body, r"\{\{[^{}]*\[" + re.escape(base) + r"/[^{}]* \| " + re.escape(fmt) + r"\}\}")
+        self.assertNotIn(self.ds + ".", body)
+
+    def test_text_and_notes_are_on_the_page(self):
+        contents, texts = self.texts(self.mapped())
+        self.assertEqual(len(texts), 3)  # heading, one point, one KPI note
+        on_page = [e["id"] for e in page(contents)]
+        for t in texts:
+            self.assertIn(t["id"], on_page)
+        self.assertLess(on_page.index(texts[0]["id"]), on_page.index([e for e in page(contents) if e["kind"] == "kpi-chart"][0]["id"]))
+
+    def test_bad_text(self):
+        for bad in ("{{nope.x}}", "{{%s.nope}}", "{{Sum([PRICE])}}", "{{ }}", "open {{ only"):
+            raw = self.mapped()
+            raw["texts"][0]["items"][0]["body"] = bad.replace("%s", self.ds)
+            with self.subTest(bad), self.assertRaises(SystemExit):
+                self.build("04-kpi-tiles", mapping=raw)
+
+    def test_row_level_field_in_text_is_an_error(self):
+        raw = self.mapped()
+        raw["datasets"][self.ds]["columns"]["dim"] = {"formula": "Upper(\"a\")"}
+        raw["texts"][0]["items"][0]["body"] = "{{%s.dim}}" % self.ds
+        with self.assertRaises(SystemExit):
+            self.build("04-kpi-tiles", mapping=raw)
+
+    def test_labels_name_the_columns(self):
+        raw = self.mapping("09-computed-topn")
+        raw["datasets"]["brandEconomics"]["columns"]["revenue"]["label"] = "Revenue ($)"
+        contents, _ = self.build("09-computed-topn", mapping=raw)
+        (t,) = [e for e in page(contents) if e["kind"] == "table"]
+        self.assertIn("Revenue ($)", formulas(t))
+        raw = self.mapping("06-price-scatter")
+        for f in list(raw["datasets"].values())[0]["columns"].values():
+            if isinstance(f, dict):
+                f["label"] = "L" + str(id(f))[-4:]
+        contents, _ = self.build("06-price-scatter", mapping=raw)
+        by = {e["name"]: e for e in contents["elements"] if e.get("name")}
+        (sc,) = [e for e in contents["elements"] if e["kind"] == "scatter-chart"]
+        for f in formulas(sc).values():  # every reference resolves to a column of the points table
+            el, col = re.search(r"\[([^\[\]/]+)/([^\[\]]+)\]", f).groups()
+            self.assertIn(col, formulas(by[el]))
+
+
 class SqlSource(Base):
     SQL = "select a.REGION, b.KIND, a.N from DB.S.A a join DB.S.B b using (ID)"
 

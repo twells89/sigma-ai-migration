@@ -57,10 +57,19 @@ A dataset can read a query (`connection` + `sql`) when it needs a join, and one 
 datasets (`also`). Build from the detail table and filters can reach charts the artifact couldn't split.
 For a rate or average, map the calculation, not the artifact's rounded column.
 
+**Takeaways and change notes** go under `texts` and a KPI's `note`. Write numbers as `{{dataset.field}}`, which become
+live formulas (`{{Sum([T/X]) | $,.0f}}` in the text element's `body`).
+- Never freeze a claim. "Escalations are creeping up" is only true of some data, so make it a field:
+  `{"agg": "If(<test> > 2, \"creeping up\", \"no clear trend\")", "text": true}`. Carry over the artifact's own test.
+- A comparison between groups (one team's share of the total) must read a dataset the filter doesn't touch: map the
+  same table twice.
+- Split series need `If(<count> > 0, <rate>, Null)`: a team that is filtered out has no rate, but 0/0 comes back as 0.
+- Check the page with the filter on as well as off.
+
 Give every measure a `number_format` (`"$,.0f"`, `".1%"`); without one it shows up to 2 decimals and
 no currency. In a combo chart, put a percentage or much smaller series under `y2`.
 
-Not generated: KPI deltas, date-range controls, radar charts (built as bars) and colors. Anything left out of the mapping is listed as skipped or in the notes.
+Not generated: Sigma's built-in KPI comparison, date-range controls, radar charts (built as bars) and colors. Anything left out of the mapping is listed as skipped or in the notes.
 The 15 mappings in `fixtures/dashboard-mappings/` are worked examples. Generated from them, all 15
 dashboards matched custom-SQL values exactly in a live run (2026-12-22), including the control,
 top-N, sorting and filters inherited from the source table.

@@ -47,9 +47,20 @@ scorecard table, the team filter or the toggles. `--strip-data` would also have 
 | Team filter: KPI and hours for one team | 2 | Match |
 | Top 12 merchants | 12 | Match, plus 2 more: six merchants tie at the cut, and the artifact dropped two of them |
 
-**What didn't carry over:** the "What to say in the meeting" text, changes against the first quarter (KPI notes and two
-scorecard columns), the "All teams" row, the two toggles, and colors. **What got better:** hours, reasons and merchants now
-respond to the team filter, which the artifact's exports couldn't support.
+**Talking points and changes over time** were added in a second pass. The five points, the four KPI notes and the
+scorecard's change columns are live formulas, including the wording: for all teams the page says "Escalations are creeping up",
+and for one team "no clear trend yet", using the artifact's own significance test. Volume and escalation changes and the
+noise flag match for all three teams.
+
+**What didn't carry over:** the "All teams" row, the two toggles and colors. Point 1 gives the first and last
+quarter's wait instead of the monthly range. The first and last quarters are fixed dates in the mapping, so a longer date range
+needs them edited.
+
+**What got better:** hours, reasons and merchants now respond to the team filter. That showed something the artifact
+missed: Fraud Detection's calls arrive mostly between midnight and 8am, while the artifact, whose hourly export had no team
+column, reported no peak.
+
+**Found by looking at the filtered page:** the hidden teams' escalation lines sat at 0%, which is false. They are now blank.
 
 The mapping still took reading the source. The fixes were made after seeing this artifact, so the next unseen one
 will show how far they generalize.
@@ -66,7 +77,7 @@ will show how far they generalize.
 
 - One blind artifact is one sample, and it was made by an AI, not taken from a customer.
 - Six of the 15 pages were looked at, not all.
-- Not generated: KPI deltas, date-range controls, radar charts (built as bars), colors.
+- Not generated: Sigma's built-in KPI comparison, date-range controls, radar charts (built as bars), colors.
 - The MCP path, the app builder (G2) and the other checks in round 1's list J are still for the owner.
 
 ## Cost of a run
