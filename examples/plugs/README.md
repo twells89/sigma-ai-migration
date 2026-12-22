@@ -37,6 +37,9 @@ Report: `results/report.md`. Manifests: `results/manifests/`. Rewritten instruct
 generated `build_workbook` programs and value-check inputs are next to them;
 `results/demo/` holds a later rebuild of the agents and the dashboard.
 
+The manifests record that live run, so they aren't regenerated when the readers improve. A
+fresh `read-exports.py` run gives the same fidelity and gaps, plus a few extra details.
+
 ## What the runs taught us (now built into the plugin)
 
 Agents and dashboards (MCP path):

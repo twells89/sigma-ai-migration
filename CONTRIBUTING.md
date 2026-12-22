@@ -8,4 +8,5 @@ Most useful right now:
 - **New pitfalls** found while building in Sigma: add them to `refs/dashboards.md` or
   `refs/instruction-rewrite.md` with the fix.
 
-Run the tests before opening a pull request. Never commit customer data or credentials.
+Run the tests and `scripts/scrub-scan.sh` before opening a pull request (CI runs both, on Python
+3.9, 3.11 and 3.13). Never commit customer data or credentials.

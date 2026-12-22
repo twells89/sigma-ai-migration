@@ -94,7 +94,7 @@ H's 5 tests are the 4 in `test_docs.py` plus the regression test for its code fi
 
 The review read the whole diff, ran the scrub scan, and reverted each of the 121 shared-code hunks one
 at a time to find fixes no test exercises. Opus was used: the Fable model was not available here.
-- **Scrub leaks:** none. The only hit is the plan's own copy of the scan command (open item 7).
+- **Scrub leaks:** none. The only hit is the plan's own copy of the scan command (see open item 7, now resolved).
   Fixtures adapted from vendor samples use contoso, example.com and placeholder tenants only.
 - **Weakened tests:** none. No existing test changed, and nothing is skipped or marked
   expected-failure. Two test nits were fixed: a tautological assert and a stale comment.
@@ -165,13 +165,13 @@ dependencies). The synthetic instructions are templated, so tune the threshold o
    `find_charts` documents this as best-effort; datasets are still found.
 5. **`%` values compare as written** (C1 policy). `compare-values.py` reads `"20.8%"` as 20.8, not
    0.208. Map a Sigma ratio column with that in mind, or add a flag if it comes up.
-6. **The worked example's committed manifests predate these fixes.** These are
-   `examples/plugs/results/manifests/*.aam.json`. They record a live run, with built and verified
-   status and placeholders, so they were not regenerated. A rerun today would differ in places, for
-   example skills with an MCP tool are now `partial`. CI only validates their schema.
-7. **The scrub scan matches its own definition.** `docs/testing-plan.md` contains the scan command,
-   whose regex includes a token prefix, so the scan prints that one line. Every other file is
-   clean. Suggest adding `':!docs/testing-plan.md'` to the first `git grep`.
+6. **The worked example's committed manifests predate these fixes, but still hold.** Compared with
+   a fresh `read-exports.py` run, every fidelity and gap is the same. The rerun only adds a
+   `connector:servicenow` intent (Store Ops Coach) and the `x` field of one chart (region dashboard). They
+   weren't regenerated because they record a live run; `examples/plugs/README.md` says so.
+7. **The plan's scrub scan matches its own definition** in `docs/testing-plan.md`. Resolved:
+   `scripts/scrub-scan.sh` runs the same scan without that file, prints nothing on a clean tree,
+   and runs in CI.
 8. **`build-agent-spec.py` doesn't escape `{{` in instructions** (B, noted). The MCP program path
    does. It's unclear whether chips are parsed on the REST path; the live run didn't exercise it.
 

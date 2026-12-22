@@ -209,11 +209,16 @@ python3 scripts/app-package.py --manifest <app>.aam.json --mapping data-mapping.
 
 - **Look**: Sigma MCP `screenshot` of each workbook.
 - **Agents**: Sigma MCP `list_workbook_agents`, then `call_agent` with every golden
-  prompt. Compare with the captured answers for substance (right numbers, right
+  prompt (over REST: `POST /v2/workbooks/{id}/agents/{agentId}` with
+  `{"messages": [{"role": "user", "content": "…"}]}`). Answers can vary between runs: ask a
+  failing prompt twice more before calling it broken. Compare with the captured answers for substance (right numbers, right
   entities, same rules applied), not wording. Record each result in the manifest's
   `validation.golden_prompts[].result` with `scripts/record-validation.py`.
-- **Dashboards**: query the rebuilt element (MCP `query`), save as CSV, then
+- **Dashboards**: query the rebuilt element (MCP `query`, or over REST
+  `POST /v2/workbooks/{id}/export` then `GET /v2/query/{queryId}/download`; see
+  `refs/dashboards.md`), save as CSV, then
   `python3 scripts/compare-values.py --manifest <m> --dataset <name> --actual result.csv --key x=X --map y=Y`.
+  Repeat `--key` for data keyed by more than one field; text fields can be mapped too.
   Default is exact match. A difference can be real data change since the chat ran;
   show it to the user rather than tweaking the build to match a stale snapshot.
 - Set status to `verified` only when every check passes or the user accepts the
