@@ -1,0 +1,32 @@
+{
+  "datasets": {
+    "stages": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "ORDER_NUMBER"
+      ],
+      "columns": {
+        "stage": "PRODUCT_TYPE",
+        "count": {
+          "agg": "CountDistinct([ORDER_NUMBER])"
+        }
+      },
+      "sort": {
+        "by": "count",
+        "direction": "desc"
+      }
+    }
+  },
+  "charts": [
+    {
+      "manifest_chart": 0,
+      "dataset": "stages",
+      "type": "bar",
+      "x": "stage",
+      "y": [
+        "count"
+      ],
+      "title": "Orders by stage"
+    }
+  ]
+}

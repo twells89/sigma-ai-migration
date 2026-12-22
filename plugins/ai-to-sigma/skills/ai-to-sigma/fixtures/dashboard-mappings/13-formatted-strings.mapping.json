@@ -1,0 +1,25 @@
+{
+  "datasets": {
+    "regionMargins": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "COST",
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "region": "STORE_REGION",
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        },
+        "margin": {
+          "agg": "Sum(([PRICE] - [COST]) * [QUANTITY]) / Sum([PRICE] * [QUANTITY]) * 100"
+        }
+      },
+      "sort": {
+        "by": "revenue",
+        "direction": "desc"
+      }
+    }
+  }
+}

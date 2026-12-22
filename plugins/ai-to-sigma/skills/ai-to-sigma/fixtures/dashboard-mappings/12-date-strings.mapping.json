@@ -1,0 +1,109 @@
+{
+  "datasets": {
+    "dailyOrders": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "DATE",
+        "ORDER_NUMBER"
+      ],
+      "columns": {
+        "day": {
+          "date": "DATE",
+          "bucket": "day"
+        },
+        "orders": {
+          "agg": "CountDistinct([ORDER_NUMBER])"
+        }
+      },
+      "filters": [
+        {
+          "column": "DATE",
+          "from": "2026-03-01",
+          "before": "2026-03-05"
+        }
+      ],
+      "sort": {
+        "by": "day",
+        "direction": "asc"
+      }
+    },
+    "usDates": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "DATE",
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "date": {
+          "date": "DATE",
+          "bucket": "day",
+          "format": "%m/%d/%Y"
+        },
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        }
+      },
+      "filters": [
+        {
+          "column": "DATE",
+          "from": "2026-03-01",
+          "before": "2026-03-04"
+        }
+      ],
+      "sort": {
+        "by": "date",
+        "direction": "asc"
+      }
+    },
+    "timestamps": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "DATE",
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "ts": {
+          "date": "DATE",
+          "bucket": "day",
+          "format": "%Y-%m-%dT00:00:00Z"
+        },
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        }
+      },
+      "filters": [
+        {
+          "column": "DATE",
+          "from": "2026-03-01",
+          "before": "2026-03-04"
+        }
+      ],
+      "sort": {
+        "by": "ts",
+        "direction": "asc"
+      }
+    }
+  },
+  "charts": [
+    {
+      "dataset": "usDates",
+      "type": "line",
+      "x": "date",
+      "y": [
+        "revenue"
+      ],
+      "title": "Revenue by day (US dates)"
+    },
+    {
+      "dataset": "timestamps",
+      "type": "line",
+      "x": "ts",
+      "y": [
+        "revenue"
+      ],
+      "title": "Revenue by day (timestamps)"
+    }
+  ]
+}

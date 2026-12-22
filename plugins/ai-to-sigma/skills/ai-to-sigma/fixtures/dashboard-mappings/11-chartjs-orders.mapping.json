@@ -1,0 +1,42 @@
+{
+  "datasets": {
+    "regionOrders": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "ORDER_NUMBER",
+        "QUANTITY"
+      ],
+      "columns": {
+        "region": "STORE_REGION",
+        "orders": {
+          "agg": "CountDistinct([ORDER_NUMBER])"
+        },
+        "units": {
+          "agg": "Sum([QUANTITY])"
+        }
+      }
+    }
+  },
+  "charts": [
+    {
+      "manifest_chart": 0,
+      "dataset": "regionOrders",
+      "type": "bar",
+      "x": "region",
+      "y": [
+        "orders"
+      ],
+      "title": "Orders by region"
+    },
+    {
+      "manifest_chart": 1,
+      "dataset": "regionOrders",
+      "type": "donut",
+      "x": "region",
+      "y": [
+        "units"
+      ],
+      "title": "Units by region"
+    }
+  ]
+}

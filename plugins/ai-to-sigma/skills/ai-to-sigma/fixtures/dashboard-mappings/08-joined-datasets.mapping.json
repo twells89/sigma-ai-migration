@@ -1,0 +1,38 @@
+{
+  "datasets": {
+    "revenueByBrand": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "brand": "BRAND",
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        }
+      },
+      "top": {
+        "by": "revenue",
+        "count": 4
+      },
+      "sort": {
+        "by": "revenue",
+        "direction": "desc"
+      }
+    }
+  },
+  "derived": {
+    "joined": {
+      "from": "revenueByBrand",
+      "columns": {
+        "units": {
+          "agg": "Sum([QUANTITY])"
+        }
+      },
+      "source_columns": [
+        "QUANTITY"
+      ]
+    }
+  }
+}

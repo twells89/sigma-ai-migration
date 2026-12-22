@@ -1,0 +1,46 @@
+{
+  "datasets": {
+    "orders": {
+      "table": "<CONNECTION_ID>:RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA",
+      "source_columns": [
+        "PRICE",
+        "QUANTITY"
+      ],
+      "columns": {
+        "order": "ORDER_NUMBER",
+        "brand": "BRAND",
+        "qty": {
+          "agg": "Sum([QUANTITY])"
+        },
+        "revenue": {
+          "agg": "Sum([PRICE] * [QUANTITY])"
+        }
+      },
+      "top": {
+        "by": "revenue",
+        "count": 5,
+        "tie_break": {
+          "field": "order",
+          "order": "asc",
+          "scale": 1000000000
+        }
+      },
+      "sort": {
+        "by": "revenue",
+        "direction": "desc"
+      }
+    }
+  },
+  "tables": [
+    {
+      "dataset": "orders",
+      "fields": [
+        "order",
+        "brand",
+        "qty",
+        "revenue"
+      ],
+      "title": "Recent large orders"
+    }
+  ]
+}

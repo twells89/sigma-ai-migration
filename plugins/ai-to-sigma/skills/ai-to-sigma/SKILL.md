@@ -160,8 +160,16 @@ for registered connectors, `action` tools with `requiresApproval: true` for any 
 (`agents.md` › *Tool kinds*).
 
 **Dashboards** — follow `refs/dashboards.md`: the manifest's `artifact.charts` and
-`hardcoded_datasets` give chart type, fields and the data to map; build the
-workbook with the `sigma-workbooks` skill (code rep) or Sigma MCP `build_workbook`.
+`hardcoded_datasets` give chart type, fields and the data to map. Write the mapping
+(artifact dataset and field to warehouse table and column or formula; schema in the script's
+`--help`, examples in `fixtures/dashboard-mappings/`), then generate the spec:
+```bash
+python3 scripts/build-dashboard-spec.py --manifest ./ai-migration/manifests/<id>.aam.json \
+  --mapping ./ai-migration/mappings/<id>.mapping.json --folder-id <folderId> \
+  --workbook-name "<workbook name>" --out ./ai-migration/specs/<id>.workbook.json
+```
+Show the user the Skipped and Notes lists it prints, then dry-run with `scripts/post-workbook.py`.
+For what the mapping can't express, use the `sigma-workbooks` skill or Sigma MCP `build_workbook`.
 
 **Apps** — follow `refs/apps.md`:
 ```bash
