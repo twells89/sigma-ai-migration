@@ -340,6 +340,10 @@ def _find_array_literals(src: str) -> list[tuple[int, int]]:
     return spans
 
 
+_PAIR_RE = re.compile(r"""([A-Za-z_$][\w$]*|"[^"]+"|'[^']+')\s*:\s*"""
+                      r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`|[^,{}]+)""")
+
+
 def find_hardcoded_datasets(src: str) -> list[dict[str, Any]]:
     out = []
     for start, end in _find_array_literals(src):
@@ -349,14 +353,11 @@ def find_hardcoded_datasets(src: str) -> list[dict[str, Any]]:
              re.search(r"\[\s*([A-Za-z_$][\w$]*)\s*(?:,\s*[A-Za-z_$][\w$]*\s*)?\]\s*=\s*(?:React\.)?useState\(\s*$", prefix) or \
              re.search(r"([A-Za-z_$][\w$]*)\s*[:=]\s*$", prefix)
         first = re.search(r"\{([^{}]*)\}", literal, flags=re.S)
-        keys = []
-        if first:
-            keys = [k.strip("\"'") for k in re.findall(r"([A-Za-z_$][\w$]*|\"[^\"]+\"|'[^']+')\s*:", first.group(1))]
+        # Read key: value pairs with the value consumed, so a "12:30" or "a: 1" inside a string isn't a key.
+        pairs = [(k.strip("\"'"), v.strip()) for k, v in _PAIR_RE.findall(first.group(1))] if first else []
+        keys = [k for k, _ in pairs]
         rows = len(_split_top_objects(literal))
-        numeric_cols = []
-        if first:
-            for k, v in re.findall(r"([A-Za-z_$][\w$]*|\"[^\"]+\"|'[^']+')\s*:\s*(-?[\d.]+)", first.group(1)):
-                numeric_cols.append(k.strip("\"'"))
+        numeric_cols = [k for k, v in pairs if re.match(r"-?\.?\d", v)]
         out.append({
             "name": nm.group(1) if nm else None,
             "rows": rows,

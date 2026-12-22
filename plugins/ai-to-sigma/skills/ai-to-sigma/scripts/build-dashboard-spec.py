@@ -21,6 +21,7 @@ from Sigma MCP `describe`; the script never invents one):
       "columns": {                             artifact field -> one of:
         "region": "STORE_REGION",                a warehouse column
         "month":  {"date": "DATE", "bucket": "month", "format": "%Y-%m"},   month | day | quarter
+                                                 (a quarter is "Q1".."Q4" with no year: filter to one year)
         "size":   {"formula": "Upper([BRAND])"},                            row-level formula
         "revenue": {"agg": "Sum([PRICE] * [QUANTITY])"}                     aggregate (ratios too)
       },

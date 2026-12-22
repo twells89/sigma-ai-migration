@@ -89,6 +89,20 @@ class RepeatedGaps(Tmp):
         self.assertEqual(len(gaps), 1, gaps)
 
 
+class DatasetColumns(unittest.TestCase):
+    def test_keys_inside_strings_are_not_columns(self):
+        src = """const ts = [
+          {ts: "2026-03-01T00:00:00Z", note: 'ratio: 3, x: 4', revenue: 5},
+          {ts: "2026-03-02T00:00:00Z", note: "it's: 9", revenue: 6},
+          {"quoted key": 1, ts: "b", revenue: -7.5}];"""
+        d = aam.find_hardcoded_datasets(src)[0]
+        self.assertEqual(d["columns"], ["ts", "note", "revenue"])
+        self.assertEqual(d["numeric_columns"], ["revenue"])
+        rows = aam.extract_datasets(src)["ts"]
+        self.assertEqual(rows[0], {"ts": "2026-03-01T00:00:00Z", "note": "ratio: 3, x: 4", "revenue": 5})
+        self.assertEqual(rows[2], {"quoted key": 1, "ts": "b", "revenue": -7.5})
+
+
 class StableIds(Tmp):
     def ids(self, *paths):
         return [m["asset"]["id"] for m in aam.read_paths([str(p) for p in paths], str(self.d / "work"))]
