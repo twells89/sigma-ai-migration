@@ -6,8 +6,10 @@ Usage:
       --actual sigma-result.csv --key region=REGION --map revenue=TOTAL_REVENUE [--map orders=ORDERS] \
       [--tolerance 0.005]
 
---actual is the result of querying the rebuilt Sigma element (Sigma MCP `query`), saved as
-CSV or JSON (list of objects). --key / --map pair a source field with the Sigma column.
+--actual is the result of querying the rebuilt Sigma element (Sigma MCP `query`, or the REST
+export of the element), saved as CSV or JSON (list of objects). --key / --map pair a source
+field with the Sigma column. Repeat --key (or comma-separate pairs) for a composite key.
+Numbers compare within --tolerance; text compares trimmed and case-blind.
 
 A chat artifact's embedded data is a snapshot from when the chat ran, so differences
 can be real data changes rather than build errors. The report says which rows differ;
@@ -34,10 +36,17 @@ def load_rows(p: Path) -> list[dict]:
 
 
 def num(v):
+    """A number from a cell: drops thousands commas, a currency sign and a trailing %.
+    "20.8%" reads as 20.8 (not 0.208): map a Sigma ratio column with that in mind."""
     try:
-        return float(str(v).replace(",", "").replace("$", ""))
+        return float(str(v).strip().replace(",", "").replace("$", "").rstrip("%"))
     except (TypeError, ValueError):
         return None
+
+
+def is_empty(v) -> bool:
+    """A null in the source or an empty cell in Sigma's export."""
+    return v is None or str(v).strip().lower() in ("", "null", "none")
 
 
 def resolve_source(path: str, manifest: Path) -> Path:
@@ -61,7 +70,8 @@ def main() -> int:
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--actual", required=True)
-    ap.add_argument("--key", required=True, help="sourceField=SigmaColumn")
+    ap.add_argument("--key", required=True, action="append",
+                    help="sourceField=SigmaColumn; repeat it (or comma-separate pairs) for a composite key")
     ap.add_argument("--map", action="append", default=[], help="sourceField=SigmaColumn (repeatable)")
     ap.add_argument("--tolerance", type=float, default=0.0,
                     help="relative tolerance; default 0 = exact match (loosen only if the source rounded its numbers)")
@@ -75,36 +85,57 @@ def main() -> int:
         raise SystemExit(f"Dataset {args.dataset!r} not found. Available: {', '.join(datasets)}")
     expected = datasets[args.dataset]
     actual = load_rows(Path(args.actual))
-    sk, ak = args.key.split("=", 1)
+    keys = [p.split("=", 1) for k in args.key for p in k.split(",") if p.strip()]
+    if any(len(k) != 2 for k in keys):
+        raise SystemExit("--key takes sourceField=SigmaColumn pairs.")
+    src_key = lambda row: " | ".join(str(row.get(f)).strip().lower() for f, _ in keys)  # noqa: E731
+    act_key = lambda row: " | ".join(str(row.get(c)).strip().lower() for _, c in keys)  # noqa: E731
+    show_key = lambda row: " | ".join(str(row.get(f)) for f, _ in keys)  # noqa: E731
     pairs = [x.split("=", 1) for x in args.map]
-    amap = {str(r.get(ak)).strip().lower(): r for r in actual}
+    amap, dupes = {}, []
+    for r in actual:
+        k = act_key(r)
+        if k in amap:
+            dupes.append(k)
+        amap[k] = r
 
     rows, bad = [], 0
     for e in expected:
-        k = str(e.get(sk)).strip().lower()
+        k = src_key(e)
         a = amap.get(k)
         if a is None:
-            rows.append((e.get(sk), "missing in Sigma", "", "", ""))
+            rows.append((show_key(e), "missing in Sigma", "", "", ""))
             bad += 1
             continue
         for sf, ac in pairs:
             ev, av = num(e.get(sf)), num(a.get(ac))
-            ok = ev is not None and av is not None and (abs(ev - av) <= max(args.tolerance * abs(ev), 1e-6))
+            both_empty = is_empty(e.get(sf)) and is_empty(a.get(ac))
+            if ev is None and av is None and not both_empty:
+                # text on both sides (a brand, a label): compare as text, trimmed and case-blind
+                ev, av = str(e.get(sf)).strip(), str(a.get(ac)).strip()
+                ok = ev.casefold() == av.casefold()
+            else:
+                ok = both_empty or (ev is not None and av is not None
+                                    and abs(ev - av) <= max(args.tolerance * abs(ev), 1e-6))
             bad += 0 if ok else 1
-            rows.append((e.get(sk), sf, ev, av, "match" if ok else "DIFF"))
-    extra = set(amap) - {str(e.get(sk)).strip().lower() for e in expected}
+            rows.append((show_key(e), sf, ev, av, "match" if ok else "DIFF"))
+    extra = set(amap) - {src_key(e) for e in expected}
+    bad += len(extra) + len(dupes)
 
     print(f"{'KEY':<18} {'FIELD':<14} {'SOURCE':>14} {'SIGMA':>14}  RESULT")
     for r in rows:
         print(f"{str(r[0]):<18} {str(r[1]):<14} {str(r[2]):>14} {str(r[3]):>14}  {r[4]}")
     if extra:
         print(f"Rows only in Sigma: {', '.join(sorted(extra))}")
+    if dupes:
+        print(f"Keys repeated in Sigma (each repeat counts as a difference): {', '.join(sorted(set(dupes)))}")
     verdict = "pass" if bad == 0 else f"{bad} difference(s)"
     print(f"\nResult: {verdict}")
 
     v = m.setdefault("validation", {})
     v.setdefault("value_checks", []).append({"dataset": args.dataset, "actual": args.actual, "result": verdict,
-                                             "rows_only_in_sigma": sorted(extra)})
+                                             "rows_only_in_sigma": sorted(extra),
+                                             "keys_repeated_in_sigma": sorted(set(dupes))})
     mp.write_text(json.dumps(m, indent=2) + "\n")
     return 0 if bad == 0 else 1
 

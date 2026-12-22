@@ -1,0 +1,13 @@
+{
+  "datasets": {
+    "stores": {
+      "table": "<CONNECTION_ID>:DB.SCHEMA.STORES",
+      "columns": {"storeId": "STORE_ID", "storeName": "STORE_NAME", "region": "REGION", "manager": "MANAGER"}
+    },
+    "checklistItems": {
+      "table": "<CONNECTION_ID>:DB.SCHEMA.VISIT_CHECKLIST_ITEMS",
+      "columns": {"code": "CODE", "label": "LABEL", "weight": "WEIGHT"}
+    }
+  },
+  "writeback": {"connectionId": "<WRITEBACK_CONNECTION_ID>", "schema": "WRITEBACK_DB.VISITS"}
+}

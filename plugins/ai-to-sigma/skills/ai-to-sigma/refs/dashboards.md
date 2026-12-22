@@ -31,6 +31,10 @@ data mapping is the work.
    If the same topic has a migrated agent, put its chat element on this page.
 4. **Check values.** MCP `query` each rebuilt element, save as CSV, then
    `scripts/compare-values.py` against the artifact's dataset. Exact match by default.
+   Without the MCP server, use REST: `POST /v2/workbooks/{id}/export` with the element's
+   `elementId` (format JSON or CSV; add `parameters` to set control values), then poll
+   `GET /v2/query/{queryId}/download`. For data keyed by more than one field, repeat
+   `--key` (`--key region=STORE_REGION --key brand=BRAND`); text fields can be mapped too.
    Differences can mean the warehouse moved on since the chat: show them, don't hide them.
 5. **Screenshot** with MCP `screenshot` and compare with the original artifact.
 
@@ -41,6 +45,33 @@ data mapping is the work.
   so `Sum()` of it in a chart multiplies it by the row count (values in the
   trillions). Use `Max()` (wrapped in `number()`) of the grouping calc, or chart the
   grouping level. `compare-values.py` catches this; the screenshot alone may not.
+
+## Shapes confirmed in the live REST test (code rep, 2026-12-22)
+All 15 corpus dashboards (`fixtures/artifacts-corpus/`) built through `POST /v2/workbooks`
+and matched their SQL; 13 of 15 on the first build. What the build needed:
+- **`contents.layout` is required** (a page-layout XML string). Leaving it out fails with
+  `contents.layout: Invalid array: undefined`.
+- **Chart kinds:** `bar-chart`, `line-chart`, `area-chart`, `pie-chart`, `donut-chart`,
+  `scatter-chart`, `combo-chart` (Recharts `ComposedChart`: a `yAxis.columnIds` entry
+  `{"columnId": …, "type": "line"}` draws that series as a line), `kpi-chart` (`value.columnId`),
+  `table`. There is no radar chart: use a bar chart, or a table for many categories.
+- **Scatter charts don't aggregate.** On a detail table they plot every row. Group first
+  in a table element (one row per point) and point the scatter's `source` at it.
+- **Top-N** is a filter: `{"kind": "top-n", "columnId": …, "rankingFunction": "rank",
+  "mode": "top-n", "rowCount": 5, "includeNulls": "never"}`. `rank` keeps ties, so a tie
+  at the cut returns more rows than SQL `LIMIT`; add a tie-break column if the artifact
+  shows exactly N.
+- **Controls:** `{"kind": "control", "controlType": "list", "mode": "include",
+  "selectionMode": "single", "source": {"kind": "manual", "valueType": "text", "values": […]},
+  "filters": [{"source": {"kind": "table", "elementId": …}, "columnId": …}]}`.
+- **Date strings on an axis:** format with `DateFormat([DATE], "%Y-%m")` to match an
+  artifact's `"2026-03"` labels; a timestamp `BETWEEN` in SQL drops the last day.
+- **Expected values at run time:** a custom-SQL element on the same connection, exported
+  in the same run as the charts, gives today's numbers without warehouse access.
+- **Readback:** Sigma appends a newline to `layout` and adds `order` to table elements;
+  `post-workbook.py` ignores both when it compares the readback.
+- Not yet covered: KPI deltas/comparisons, date-range controls, and checking derived
+  datasets (`topFive = data.slice(0, 5)`), which aren't literal arrays in the source.
 
 ## Don't
 - Don't paste artifact data into Sigma as constants to make numbers match.

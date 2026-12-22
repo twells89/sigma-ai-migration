@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -60,7 +61,13 @@ def main() -> int:
     args = ap.parse_args()
 
     mp = Path(args.manifest)
-    m = json.loads(mp.read_text())
+    m = aam.load_manifest(mp)
+    mapping = aam.load_json_file(args.mapping, "mapping") if args.mapping else None
+    if mapping is not None and not (isinstance(mapping, dict) and isinstance(mapping.get("datasets", {}), dict)
+                                    and all(isinstance(v, dict) for v in mapping.get("datasets", {}).values())
+                                    and isinstance(mapping.get("writeback") or {}, dict)):
+        raise SystemExit(f"Mapping {args.mapping} must be an object with \"datasets\": {{name: {{table, columns}}}} "
+                         "(and optionally \"writeback\": {connectionId, schema}).")
     if m["asset"]["type"] not in ("artifact-app", "artifact-dashboard"):
         raise SystemExit(f"Asset type {m['asset']['type']} is not an artifact.")
     sens = m["governance"]["sensitive_findings"]
@@ -77,7 +84,7 @@ def main() -> int:
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
-    text = aam.read_text(src)
+    text = aam.read_text(src, limit=-1)  # the whole file: the package must not cut the source off
     removed = 0
     if args.strip_data:
         text, removed = aam.strip_hardcoded_data(text)
@@ -85,9 +92,7 @@ def main() -> int:
 
     art = m.get("artifact") or {}
     datasets = art.get("hardcoded_datasets", [])
-    if args.mapping:
-        mapping = json.loads(Path(args.mapping).read_text())
-    else:
+    if mapping is None:
         mapping = {"datasets": {
             (d.get("name") or f"dataset_{i}"): {
                 "table": "<connectionId>:DB.SCHEMA.TABLE  # fill in from Sigma MCP search/describe",
@@ -146,13 +151,16 @@ def main() -> int:
     # Same brief with the files pasted in, for when files can't be uploaded (or the uploader
     # refuses .jsx): paste this one prompt and attach the mapped tables as data sources.
     lang = {"react": "jsx", "html": "html"}.get(art.get("framework", ""), "")
+    mapping_text = json.dumps(mapping, indent=2)
+    # A fence longer than any backtick run inside, so a ``` in the source can't close it early.
+    fence = "`" * max([3] + [len(r) + 1 for r in re.findall(r"`{3,}", text + mapping_text)])
     inline = (prompt.replace("Rebuild the attached app", "Rebuild the app below")
                     .replace("The attached source has", "The source below has")
                     .replace("Use the attached source", "Use the source below")
                     .replace("(full mapping in `data-mapping.json`)", "(full mapping below)")
-              + "\n\n## Data mapping (data-mapping.json)\n```json\n" + json.dumps(mapping, indent=2)
-              + "\n```\n\n## Original source (" + src.name + ", sample data only)\n```" + lang + "\n"
-              + text.rstrip() + "\n```\n")
+              + "\n\n## Data mapping (data-mapping.json)\n" + fence + "json\n" + mapping_text
+              + "\n" + fence + "\n\n## Original source (" + src.name + ", sample data only)\n" + fence + lang + "\n"
+              + text.rstrip() + "\n" + fence + "\n")
     (out / "prompt-inline.md").write_text(inline)
 
     readme = [f"# App package: {m['asset']['name']}", "",
@@ -174,10 +182,14 @@ def main() -> int:
                   "as the brief for a manual Sigma data app build.")
     (out / "README.md").write_text("\n".join(readme) + "\n")
 
-    zpath = out.with_suffix(".zip")
+    zpath = out.parent / (out.name + ".zip")
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in sorted(out.iterdir()):
-            zf.write(f, f.name)
+            # fixed timestamp and mode, so the same package gives the same zip bytes
+            info = zipfile.ZipInfo(f.name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, f.read_bytes())
 
     t = m["targets"]["sigma"]
     t["app_package"] = str(zpath.resolve())

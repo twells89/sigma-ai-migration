@@ -56,6 +56,9 @@ def check(m: dict) -> list[str]:
 
 
 def main() -> int:
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(__doc__)
+        return 0
     files = [Path(p) for p in sys.argv[1:] if not p.endswith("index.json")]
     if not files:
         print(__doc__)

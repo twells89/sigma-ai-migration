@@ -1,0 +1,58 @@
+{
+  "name": "Pipeline Review",
+  "exact_shape": true,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "running as a Claude skill",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "attached-file",
+      "phrase": "Read the pipeline CSV the user attached.",
+      "action": "remove",
+      "detect": "bug:file_phrasing"
+    },
+    {
+      "kind": "artifact",
+      "phrase": "Create an artifact with a bar chart of pipeline by stage",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "(?i)charts? on this page"
+    },
+    {
+      "kind": "script",
+      "phrase": "Run scripts/stage_math.py to compute stage conversion rates.",
+      "action": "remove",
+      "detect": "bug:script_runs"
+    },
+    {
+      "kind": "artifact",
+      "phrase": "below the artifact",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "A deal with no activity in 21 days is \"stale\"; always list stale deals separately.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Never include deals marked closed-lost in pipeline totals.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Round amounts to the nearest thousand.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

@@ -29,12 +29,20 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import aam  # noqa: E402
 import tools as toolslib  # noqa: E402
+
+# Characters that can't sit raw in the program: lone surrogates, line/paragraph separators,
+# and C0/C1 controls (json.dumps already escapes C0).
+_ESCAPE = re.compile("[\ud800-\udfff\u2028\u2029\u007f-\u009f]")
 
 
 def lit(s: str) -> str:
-    """A string literal the Sigma program dialect accepts (JSON string == Python string)."""
-    return json.dumps(s, ensure_ascii=True)
+    """A string literal the Sigma program dialect accepts (JSON string == Python string).
+
+    Non-ASCII stays as-is: ensure_ascii would write emoji as surrogate pairs, which JSON joins
+    but Python reads as two broken characters."""
+    return _ESCAPE.sub(lambda m: "\\u%04x" % ord(m.group(0)), json.dumps(s, ensure_ascii=False))
 
 
 def chip_key(label: str, i: int) -> str:
@@ -56,20 +64,20 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    m = json.loads(Path(a.manifest).read_text())
+    m = aam.load_manifest(a.manifest)
     if m["targets"]["sigma"]["kind"] != "sigma-agent":
         raise SystemExit(f"Manifest target is {m['targets']['sigma']['kind']}, not sigma-agent.")
     name = a.name or m["asset"]["name"]
     if a.instructions_file:
-        instructions = Path(a.instructions_file).read_text().strip()
+        instructions = aam.read_text_file(a.instructions_file).strip()
     else:
-        instructions = (m["instructions"]["text"] or "").strip()
+        instructions = aam.as_text((m.get("instructions") or {}).get("text")).strip()
         print("WARNING: using original instructions. Rewrite vendor/tool references first "
               "(refs/instruction-rewrite.md).", file=sys.stderr)
     if "{{" in instructions:
         instructions = instructions.replace("{{", "{ {").replace("}}", "} }")
         print("NOTE: '{{' in instructions escaped so it isn't read as a chip.", file=sys.stderr)
-    desc = a.description or (m.get("description") or "")[:240] or \
+    desc = a.description or aam.as_text(m.get("description"))[:240] or \
         f"Migrated from {m['asset']['source']['platform']} {m['asset']['source']['kind']}"
 
     lines = [
@@ -96,7 +104,8 @@ def main() -> int:
         y += 18
         key = chip_key(label, i)
         src_vars.append((var, key, label))
-        data_lines.append(f"- {{{{{key}}}}}: {label}")
+        safe_label = label.replace("{{", "{ {").replace("}}", "} }")  # a label can't forge a chip
+        data_lines.append(f"- {{{{{key}}}}}: {safe_label}")
 
     # Live test (2026-12-09): blank lines in agent instructions were dropped, gluing
     # paragraphs together; single line breaks survived. Collapse blank lines to one break.
@@ -125,7 +134,7 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n")
     if a.tools_file:
-        tl, errs, warns = toolslib.validate_tools(json.loads(Path(a.tools_file).read_text()))
+        tl, errs, warns = toolslib.validate_tools(aam.load_json_file(a.tools_file, "tools file"))
         if errs:
             raise SystemExit("Tool errors:\n- " + "\n- ".join(errs))
         kinds = sorted({t["kind"] for t in tl})

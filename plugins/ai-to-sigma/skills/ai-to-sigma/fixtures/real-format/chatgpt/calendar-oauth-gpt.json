@@ -1,0 +1,22 @@
+{
+  "id": "g-EXAMPLE002",
+  "name": "Meeting Planner",
+  "description": "Finds free time and drafts invites.",
+  "instructions": "You help the user find meeting slots. Use the calendar action to list events and create events. Never create an event without asking the user to confirm the time first.",
+  "conversation_starters": [
+    "Find 30 minutes with the design team this week"
+  ],
+  "actions": [
+    {
+      "name": "calendar_api",
+      "domain": "calendar.example.com",
+      "authentication": {
+        "type": "oauth",
+        "authorization_url": "https://auth.example.com/authorize",
+        "token_url": "https://auth.example.com/token",
+        "scope": "calendar.read calendar.write"
+      }
+    }
+  ],
+  "owner": "gpt-owner-example"
+}

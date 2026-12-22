@@ -1,0 +1,44 @@
+{
+  "name": "Data Quality Check",
+  "exact_shape": false,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "when Claude is asked",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "script",
+      "phrase": "Use the Bash tool to run `python scripts/profile.py <file>` and read the JSON it prints.",
+      "action": "remove",
+      "detect": "bug:script_runs"
+    },
+    {
+      "kind": "file-link",
+      "phrase": "Use the Read tool to open references/rules.md.",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Report: row count, null rate per column, duplicate keys.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "If null rate on any column exceeds 5%, mark it \"Needs attention\".",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Do not modify the source file.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

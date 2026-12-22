@@ -1,0 +1,7 @@
+mcs.metadata:
+  componentName: https://recipes.example.com
+  description: Recipe site.
+kind: KnowledgeSourceConfiguration
+source:
+  kind: WebsiteKnowledgeSource
+  siteUrl: "https://recipes.example.com"

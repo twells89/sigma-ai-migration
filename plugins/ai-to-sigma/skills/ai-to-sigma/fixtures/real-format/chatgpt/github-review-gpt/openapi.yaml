@@ -1,0 +1,24 @@
+openapi: 3.1.0
+info:
+  title: Pull request review API (fictional)
+  description: Fetch a pull request diff and post a review comment.
+  version: 1.0.0
+servers:
+  - url: https://api.git-host.example
+paths:
+  /repos/{owner}/{repo}/pulls/{pull_number}:
+    get:
+      operationId: getPullRequestDiff
+      summary: Get the diff of a pull request
+      parameters:
+        - {name: owner, in: path, required: true, schema: {type: string}}
+        - {name: repo, in: path, required: true, schema: {type: string}}
+        - {name: pull_number, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200": {description: The diff}
+  /repos/{owner}/{repo}/issues/{pull_number}/comments:
+    post:
+      operationId: postPullRequestComment
+      summary: Comment on a pull request
+      responses:
+        "201": {description: Created}

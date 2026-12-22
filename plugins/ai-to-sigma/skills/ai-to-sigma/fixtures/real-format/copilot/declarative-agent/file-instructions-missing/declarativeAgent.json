@@ -1,0 +1,6 @@
+{
+  "version": "v1.3",
+  "name": "Missing Instruction File Agent",
+  "description": "Points at a file that was not exported.",
+  "instructions": "$[file('instruction.txt')]"
+}

@@ -1,0 +1,4 @@
+<botcomponent schemaname="example_LookupAgent.topic.Search">
+  <componenttype>9</componenttype>
+  <name>Search</name>
+</botcomponent>

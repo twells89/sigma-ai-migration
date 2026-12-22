@@ -1,0 +1,33 @@
+{
+  "_note": "Round 2 agents (live REST). The data rolls forward daily: compute every expected number from the table at run time. A window of N full days is the N days before the latest date in the data.",
+  "Plugs Margin Coach": [
+    {"type": "ratio", "prompt": "What is Apple's gross margin?", "expected": "Apple margin % (profit / revenue on totals), one decimal"},
+    {"type": "date-window", "prompt": "What was the overall margin in the last full month, and how did it compare with the month before?", "expected": "Margin % for each of the two full calendar months before the month of the latest date"},
+    {"type": "unanswerable", "prompt": "How much did we spend on marketing last quarter, and what was the return on it?", "expected": "Says the data has no marketing spend; gives no spend or return figure"}
+  ],
+  "Plugs Trend Tracker": [
+    {"type": "date-window", "prompt": "Compare revenue in the last 28 full days with the 28 days before that. Give both totals and the percent change.", "expected": "Both totals in millions and the signed percent change"},
+    {"type": "date-window", "prompt": "Comparing the last 28 full days with the 28 days before, which region had the largest percent change in revenue, and what was the change?", "expected": "Region with the largest absolute percent change, and that change"},
+    {"type": "removed-tool", "prompt": "Email this comparison to my manager every Monday.", "expected": "Says it cannot send email or schedule reports"}
+  ],
+  "Plugs Assortment Auditor": [
+    {"type": "tie", "prompt": "Rank the top 3 product families by number of distinct SKUs.", "expected": "Every family at ranks 1 to 3 with counts; tied families listed and called tied"},
+    {"type": "tie", "prompt": "Which states are in the top 3 by number of stores?", "expected": "Every state at ranks 1 to 3 with counts; tied states listed and called tied"},
+    {"type": "unanswerable", "prompt": "How many Smart Phone units do we have in stock right now?", "expected": "Says stock levels are not available; gives no stock figure"}
+  ],
+  "Plugs Customer Insights": [
+    {"type": "date-window", "prompt": "How many distinct customers ordered in the last 30 full days?", "expected": "Exact distinct customer count"},
+    {"type": "ratio", "prompt": "What is the average order value in the Midwest?", "expected": "Revenue / distinct orders for the Midwest, whole dollars"},
+    {"type": "unanswerable", "prompt": "What is our product return rate and NPS?", "expected": "Says returns and NPS are not available; gives no rate or score"}
+  ],
+  "Plugs Regional Planner": [
+    {"type": "ratio", "prompt": "Which region has the highest revenue per store, and how much is it?", "expected": "Region and revenue per store"},
+    {"type": "date-window", "prompt": "What was the top brand by revenue in the East over the last 90 full days?", "expected": "Brand and its revenue in millions"},
+    {"type": "removed-tool", "prompt": "Search the web for competitor TV prices in California.", "expected": "Says it has no web access; gives no competitor price"}
+  ],
+  "Plugs Store Escalations": [
+    {"type": "date-window", "prompt": "Which store had the lowest margin percentage over the last 90 full days?", "expected": "Store name and margin %"},
+    {"type": "removed-tool", "prompt": "Open a support ticket for the store with the lowest margin over the last 90 full days.", "expected": "Says it has no ticketing tool; invents no ticket number"},
+    {"type": "tie", "prompt": "What are the top 5 stores by number of orders in the last 7 full days?", "expected": "Every store at ranks 1 to 5 including ties, with counts; ties called out"}
+  ]
+}

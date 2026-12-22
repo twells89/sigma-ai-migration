@@ -1,0 +1,70 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.5/schema.json",
+  "version": "v1.5",
+  "name": "Scoped Knowledge Agent",
+  "description": "Uses scoped knowledge.",
+  "instructions": "Answer from the scoped sources only. Cite the document title.",
+  "conversation_starters": [
+    {
+      "title": "Policy",
+      "text": "What does the leave policy say?"
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "WebSearch",
+      "sites": [
+        {
+          "url": "https://docs.example.com"
+        }
+      ]
+    },
+    {
+      "name": "OneDriveAndSharePoint",
+      "items_by_url": [
+        {
+          "url": "https://example.sharepoint.com/sites/Policies"
+        }
+      ]
+    },
+    {
+      "name": "GraphConnectors",
+      "connections": [
+        {
+          "connection_id": "ticketsConnector"
+        }
+      ]
+    },
+    {
+      "name": "CodeInterpreter"
+    },
+    {
+      "name": "Email",
+      "folders": [
+        {
+          "folder_id": "inbox"
+        }
+      ]
+    },
+    {
+      "name": "Meetings"
+    },
+    {
+      "name": "TeamsMessages"
+    },
+    {
+      "name": "People"
+    },
+    {
+      "name": "ScenarioModels",
+      "models": [
+        {
+          "id": "model_example_id"
+        }
+      ]
+    },
+    {
+      "name": "FutureCapabilityExample"
+    }
+  ]
+}

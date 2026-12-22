@@ -1,0 +1,5 @@
+{
+  "name": "flat-mcp-plugin",
+  "description": "Flat .mcp.json, commands, agents and hooks.",
+  "author": "Example Org"
+}

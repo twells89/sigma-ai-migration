@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head><title>Recent orders</title></head>
+<body>
+<h1>Recent large orders</h1>
+<table id="t"><thead><tr><th>Order</th><th>Brand</th><th>Qty</th><th>Revenue</th></tr></thead><tbody></tbody></table>
+<script>
+const orders = [
+  { order: "PO-100231", brand: "Samsung", qty: 4, revenue: 5199.96 },
+  { order: "PO-100232", brand: "Apple", qty: 2, revenue: 2598 },
+  { order: "PO-100233", brand: "LG", qty: 6, revenue: 4794.4 },
+  { order: "PO-100234", brand: "Sony", qty: 3, revenue: 3897.15 },
+  { order: "PO-100235", brand: "Apple", qty: 5, revenue: 6495 },
+];
+const tb = document.querySelector("#t tbody");
+orders.forEach(o => {
+  tb.insertAdjacentHTML("beforeend", `<tr><td>${o.order}</td><td>${o.brand}</td><td>${o.qty}</td><td>${o.revenue}</td></tr>`);
+});
+</script>
+</body>
+</html>

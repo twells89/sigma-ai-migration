@@ -1,0 +1,12 @@
+{
+  "id": "g-EXAMPLE010",
+  "name": "Draft Shell",
+  "description": "A GPT whose instructions were left empty.",
+  "instructions": "",
+  "conversation_starters": [
+    {
+      "text": "Hello"
+    }
+  ],
+  "tools": []
+}

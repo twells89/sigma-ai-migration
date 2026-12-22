@@ -1,0 +1,6 @@
+{
+  "version": "v1.4",
+  "name": "Field Notes Agent",
+  "description": "Helps field teams tidy notes.",
+  "instructions": "$[file('instruction.txt')]"
+}

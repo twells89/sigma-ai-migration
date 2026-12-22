@@ -1,0 +1,39 @@
+{
+  "name": "Ad Copy Studio",
+  "exact_shape": true,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a Gemini Gem for",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "image-generation",
+      "phrase": "generate an image with Imagen that matches the headline, and describe the prompt you used",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "write three headline options and one body paragraph",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Headlines must be 40 characters or fewer. Never use superlatives such as \"best\" or \"#1\".",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Write the body in second person.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head><script src="https://cdn.example.com/d3.min.js"></script></head>
+<body><svg id="viz" width="400" height="300"></svg>
+<script>
+const nodes = [
+  {name: "alpha", size: 30},
+  {name: "beta", size: 20},
+  {name: "gamma", size: 45}
+];
+d3.select("#viz").selectAll("circle").data(nodes).enter().append("circle").attr("r", d => d.size);
+</script></body></html>

@@ -1,0 +1,52 @@
+{
+  "name": "Brand Advisor",
+  "exact_shape": false,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a Copilot built for",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "web-search",
+      "phrase": "search Bing for the latest brand mentions",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "(?i)brand mentions table"
+    },
+    {
+      "kind": "image-generation",
+      "phrase": "Generate an image for the campaign mood board when asked.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "connector",
+      "phrase": "Use the Teams connector to post the summary to the marketing channel.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Always answer in the brand voice: warm, plain, no jargon.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Never criticise a named competitor.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Keep every answer under 120 words.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

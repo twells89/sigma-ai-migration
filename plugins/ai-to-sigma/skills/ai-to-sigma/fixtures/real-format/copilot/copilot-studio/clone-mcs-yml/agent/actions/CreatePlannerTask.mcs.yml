@@ -1,0 +1,15 @@
+mcs.metadata:
+  componentName: CreatePlannerTask
+kind: TaskDialog
+inputs:
+  - kind: ManualTaskInput
+    propertyName: planId
+    value: "YOUR_PLANNER_PLAN_ID"
+  - kind: AutomaticTaskInput
+    propertyName: title
+    description: Enrollment details.
+modelDisplayName: Create enrollment task
+modelDescription: Creates a task to track an enrollment request.
+action:
+  kind: InvokeConnectorTaskAction
+  connectionReference: example_CampusAdvisor.shared_planner.placeholder

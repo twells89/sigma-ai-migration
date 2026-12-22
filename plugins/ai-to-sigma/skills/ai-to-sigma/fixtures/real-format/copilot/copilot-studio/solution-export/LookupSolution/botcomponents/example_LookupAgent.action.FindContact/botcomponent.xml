@@ -1,0 +1,4 @@
+<botcomponent schemaname="example_LookupAgent.action.FindContact">
+  <componenttype>9</componenttype>
+  <name>Find Contact</name>
+</botcomponent>

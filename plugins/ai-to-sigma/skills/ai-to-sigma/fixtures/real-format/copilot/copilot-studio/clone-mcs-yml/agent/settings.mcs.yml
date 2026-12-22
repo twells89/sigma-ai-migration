@@ -1,0 +1,8 @@
+displayName: Campus Advisor
+schemaName: example_CampusAdvisor
+accessControlPolicy: GroupMembership
+authenticationMode: Integrated
+configuration:
+  settings:
+    GenerativeActionsEnabled: true
+  isAgentConnectable: true

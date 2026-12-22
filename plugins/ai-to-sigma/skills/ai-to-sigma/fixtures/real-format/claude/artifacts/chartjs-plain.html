@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head><script src="https://cdn.example.com/chart.js"></script></head>
+<body><canvas id="c"></canvas>
+<script>
+const rows = [
+  {label: "Q1", value: 10},
+  {label: "Q2", value: 14},
+  {label: "Q3", value: 9}
+];
+new Chart(document.getElementById("c"), {type: "bar", data: {labels: rows.map(r => r.label), datasets: [{data: rows.map(r => r.value)}]}});
+</script></body></html>

@@ -1,0 +1,58 @@
+{
+  "name": "Policy Buddy",
+  "exact_shape": false,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a GPT for HR partners",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "knowledge-files",
+      "phrase": "the uploaded knowledge files",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "(?i)\\btables?\\b"
+    },
+    {
+      "kind": "file-link",
+      "phrase": "travel_policy.pdf",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "file-link",
+      "phrase": "/mnt/data/leave_rules.docx",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "file-link",
+      "phrase": "sandbox:/mnt/data/<file>",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "file-link",
+      "phrase": "https://files.example.com/forms/expense.xlsx",
+      "action": "remove",
+      "detect": "none"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Cite the policy name and section number for every rule you quote.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "refusal",
+      "phrase": "If the policy does not cover it, say \"The policy does not cover this\" and stop.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

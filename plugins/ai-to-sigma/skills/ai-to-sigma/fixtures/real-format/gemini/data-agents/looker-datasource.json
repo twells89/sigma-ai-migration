@@ -1,0 +1,20 @@
+{
+  "name": "projects/example-project/locations/global/dataAgents/explore_agent",
+  "description": "Answers questions through a Looker explore.",
+  "data_analytics_agent": {
+    "published_context": {
+      "datasource_references": {
+        "looker": {
+          "explore_references": [
+            {
+              "looker_instance_uri": "https://example.looker.com",
+              "lookml_model": "sales_model",
+              "explore": "orders"
+            }
+          ]
+        }
+      },
+      "system_instruction": "Answer questions using the orders explore."
+    }
+  }
+}

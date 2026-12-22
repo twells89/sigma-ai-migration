@@ -1,0 +1,22 @@
+{
+  "id": "g-EXAMPLE005",
+  "name": "Research Companion",
+  "description": "Browses, computes and draws.",
+  "instructions": "Help with research questions. Browse for current facts, run Python for calculations, and create an illustration when asked.",
+  "conversation_starters": [
+    "Summarize recent news on topic X",
+    "Plot this series",
+    "Draw a diagram of the idea"
+  ],
+  "tools": [
+    {
+      "type": "browser"
+    },
+    {
+      "type": "python"
+    },
+    {
+      "type": "dalle"
+    }
+  ]
+}

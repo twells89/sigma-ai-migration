@@ -19,6 +19,7 @@ Collect exports as described in `../ai-to-sigma/refs/sources/*.md`. Usage data
 helps a lot: ChatGPT workspace analytics (GPT usage) or any `name,uses` CSV.
 
 ## Phase 1 — Inventory and score
+From this skill folder (`[...]` marks optional arguments; drop the brackets when you use them):
 ```bash
 python3 scripts/assess.py ./ai-migration/exports --out ./ai-migration/assessment [--usage usage.csv] [--platform claude]
 ```

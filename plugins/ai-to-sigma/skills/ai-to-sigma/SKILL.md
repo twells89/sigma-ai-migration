@@ -31,7 +31,9 @@ auth). Agent shapes come from `sigma-workbooks › reference/specification/agent
 if anything here disagrees with that file or the live OpenAPI, they win.
 
 All scripts are Python 3 standard library. Run them from this skill folder. Keep
-working files in one project folder (examples use `./ai-migration/`).
+working files in one project folder (examples use `./ai-migration/`). In command
+examples, `<...>` is a value to fill in and `[...]` marks optional arguments: drop the
+brackets when you use them.
 
 ## Phase 0 — Setup
 
@@ -69,12 +71,13 @@ personal Gems); after that there is nothing to compare against.
 ## Phase 2 — Read (read-only)
 
 ```bash
-python3 scripts/read-exports.py ./ai-migration/exports --out ./ai-migration/manifests [--platform claude]
+python3 scripts/read-exports.py ./ai-migration/exports --out ./ai-migration/manifests
 python3 scripts/validate-manifest.py ./ai-migration/manifests/*.aam.json
 ```
 
 One `<asset-id>.aam.json` per asset (format: `refs/manifest.md`) plus `index.json`.
-Use `--platform` when loose skill folders or artifacts can't name their source.
+Add `--platform claude` (or `chatgpt-enterprise`, `microsoft-copilot`, `google-gemini`) when loose
+skill folders or artifacts can't name their source.
 
 ## Phase 3 — Review and approve (STOP)
 
@@ -206,11 +209,16 @@ python3 scripts/app-package.py --manifest <app>.aam.json --mapping data-mapping.
 
 - **Look**: Sigma MCP `screenshot` of each workbook.
 - **Agents**: Sigma MCP `list_workbook_agents`, then `call_agent` with every golden
-  prompt. Compare with the captured answers for substance (right numbers, right
+  prompt (over REST: `POST /v2/workbooks/{id}/agents/{agentId}` with
+  `{"messages": [{"role": "user", "content": "…"}]}`). Answers can vary between runs: ask a
+  failing prompt twice more before calling it broken. Compare with the captured answers for substance (right numbers, right
   entities, same rules applied), not wording. Record each result in the manifest's
   `validation.golden_prompts[].result` with `scripts/record-validation.py`.
-- **Dashboards**: query the rebuilt element (MCP `query`), save as CSV, then
+- **Dashboards**: query the rebuilt element (MCP `query`, or over REST
+  `POST /v2/workbooks/{id}/export` then `GET /v2/query/{queryId}/download`; see
+  `refs/dashboards.md`), save as CSV, then
   `python3 scripts/compare-values.py --manifest <m> --dataset <name> --actual result.csv --key x=X --map y=Y`.
+  Repeat `--key` for data keyed by more than one field; text fields can be mapped too.
   Default is exact match. A difference can be real data change since the chat ran;
   show it to the user rather than tweaking the build to match a stale snapshot.
 - Set status to `verified` only when every check passes or the user accepts the

@@ -1,0 +1,20 @@
+{
+  "name": "Pricing Agent",
+  "description": "Answers pricing questions.",
+  "url": "https://agent.example.com/a2a",
+  "protocolVersion": "0.3.0",
+  "version": "1.0.0",
+  "capabilities": {
+    "streaming": true
+  },
+  "skills": [
+    {
+      "id": "quote",
+      "name": "Quote",
+      "description": "Quotes a price.",
+      "tags": [
+        "pricing"
+      ]
+    }
+  ]
+}

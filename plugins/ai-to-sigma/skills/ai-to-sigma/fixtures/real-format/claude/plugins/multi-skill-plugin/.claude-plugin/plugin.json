@@ -1,0 +1,8 @@
+{
+  "name": "multi-skill-plugin",
+  "version": "1.0.0",
+  "description": "Two skills and two connectors.",
+  "author": {
+    "name": "Example Org"
+  }
+}

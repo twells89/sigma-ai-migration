@@ -57,6 +57,10 @@ def main() -> int:
         effort = BASE_EFFORT.get(t["kind"], 2) + min(len(t["gaps"]), 6) + (2 if sens else 0)
         uses = usage.get(m["asset"]["name"].lower()) if usage else None
         wave = WAVE.get(t["fidelity"], 3)
+        # Copilot topics are redesigned by hand (SKILL.md: Wave 3), though the agent's
+        # instructions move as-is and its manifest fidelity stays "partial" (refs/mapping.md).
+        if m["asset"]["source"]["kind"] == "copilot-studio-agent" and any("topic(s)" in g for g in t["gaps"]):
+            wave = max(wave, 3)
         if usage and not uses:
             wave = 9
         rows.append({

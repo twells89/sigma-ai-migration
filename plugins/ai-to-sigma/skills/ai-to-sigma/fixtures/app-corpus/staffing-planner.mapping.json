@@ -1,0 +1,9 @@
+{
+  "datasets": {
+    "weeklyPlan": {
+      "table": "<CONNECTION_ID>:DB.SCHEMA.WEEKLY_STAFFING_PLAN",
+      "columns": {"week": "WEEK", "department": "DEPARTMENT", "plannedHours": "PLANNED_HOURS", "promoEvent": "PROMO_EVENT", "budget": "BUDGET"}
+    }
+  },
+  "writeback": {"connectionId": "<WRITEBACK_CONNECTION_ID>", "schema": "WRITEBACK_DB.PLANNER"}
+}

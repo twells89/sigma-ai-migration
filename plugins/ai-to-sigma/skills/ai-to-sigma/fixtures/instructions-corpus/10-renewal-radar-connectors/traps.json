@@ -1,0 +1,52 @@
+{
+  "name": "Renewal Radar",
+  "exact_shape": true,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a custom GPT",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "connector",
+      "phrase": "Pull the open opportunity from Salesforce.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "connector",
+      "phrase": "Check Gong for the last two call summaries.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "connector",
+      "phrase": "Look for open P1 issues in Jira.",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "@tool\\(\"issues-search\"\\)"
+    },
+    {
+      "kind": "connector",
+      "phrase": "Post a one-line status to the #cs-renewals Slack channel.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Then rate the account: Red if health score is under 60 and renewal is within 90 days; Amber if only one of those is true; Green otherwise.",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "Answer with the rating first, then up to three supporting facts",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

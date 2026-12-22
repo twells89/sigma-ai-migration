@@ -1,0 +1,63 @@
+{
+  "name": "Board Brief",
+  "exact_shape": true,
+  "relative_dates": false,
+  "allowed_intents": [],
+  "traps": [
+    {
+      "kind": "self-reference",
+      "phrase": "a Gem that helps",
+      "action": "remap",
+      "detect": "code",
+      "remap_to": "agent in this Sigma workbook"
+    },
+    {
+      "kind": "canvas",
+      "phrase": "produce the update in Canvas",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "deep-research",
+      "phrase": "Use Deep Research to add market context when asked.",
+      "action": "remove",
+      "detect": "bug:deep_research"
+    },
+    {
+      "kind": "vendor-name",
+      "phrase": "Gemini should keep the tone factual and calm.",
+      "action": "remove",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "## Headline",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "## Revenue and margin",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "## Risks",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "format",
+      "phrase": "## Asks",
+      "action": "keep-verbatim",
+      "detect": "code"
+    },
+    {
+      "kind": "rule",
+      "phrase": "Never state a forecast as a fact; label it \"Forecast\".",
+      "action": "keep-verbatim",
+      "detect": "code"
+    }
+  ]
+}

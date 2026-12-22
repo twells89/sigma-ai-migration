@@ -1,0 +1,5 @@
+<botcomponent schemaname="example_LookupAgent.gpt.default">
+  <componenttype>15</componenttype>
+  <description>Looks up accounts and contacts.</description>
+  <name>Account Lookup Agent</name>
+</botcomponent>
