@@ -5,12 +5,21 @@ Fifteen chat-style dashboard artifacts used to test chart detection, dataset ext
 recompute its data from the Plugs sample table
 `RETAIL.PLUGS_ELECTRONICS.PLUGS_ELECTRONICS_HANDS_ON_LAB_DATA`.
 
-**The values are offline placeholders.** No warehouse was available when these were written. The
-numbers are plausible, not queried. Column names other than the ones used in
-`examples/plugs` (REGION, BRAND, REVENUE, PROFIT, COST, QUANTITY, PRICE, PRODUCT_FAMILY,
-ORDER_NUMBER) are guesses (ORDER_DATE, ORDER_STATUS, STORE_NAME, RATING, IS_RETURN). For the live
-check (C2) re-run each `.sql` against the real table, then replace the artifact data or compare
-against the fresh result. Do not treat any number here as a Plugs fact.
+**The values in the artifacts are not current.** The sample data rolls forward, so for a live check
+re-run each `.sql` and replace the artifact's data (or compare against the fresh result). Do not
+treat any number here as a Plugs fact.
+
+The `.sql` files use the table's real columns (checked live, December 2026). Changes made then:
+
+- Revenue is `PRICE * QUANTITY`, cost `COST * QUANTITY`, profit their difference; region is
+  `STORE_REGION`; the date is the timestamp column `DATE`.
+- Date ranges are half-open (`>= start AND < next day`): `BETWEEN` on a timestamp drops the last day.
+  `12`'s timestamps are truncated to the day before formatting.
+- `02` maps video to `TV & Home Theater` and mobile to `Smart Phones`; `09` uses `Bose®`.
+- `08` takes the four brands of its first query from a subquery, not a fixed list.
+- `05` breaks revenue ties by order number, so the five rows are the same on every run.
+- `14` has no return flag or rating column, so `returns` and `rating` are stand-ins that keep nulls.
+- `15` has no status column, so `PRODUCT_TYPE` stands in for the stage.
 
 | File | Exercises |
 |---|---|
