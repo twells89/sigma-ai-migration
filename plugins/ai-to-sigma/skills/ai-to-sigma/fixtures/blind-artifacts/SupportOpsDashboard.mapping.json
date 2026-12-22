@@ -1,0 +1,269 @@
+{
+  "title": "Support ops review",
+  "datasets": {
+    "MONTHLY": {
+      "table": "<CONNECTION_ID>:FUN.CALL_CENTER.CALLS_LOG",
+      "source_columns": [
+        "CALL_ID",
+        "CALL_DATE",
+        "CALL_RECEIVED",
+        "CALL_START",
+        "CALL_END",
+        "WAS_ESCALATED",
+        "FRAUD_FLAGGED",
+        "MERCHANT_NAME"
+      ],
+      "columns": {
+        "month": {
+          "date": "CALL_DATE",
+          "bucket": "month",
+          "format": "%Y-%m"
+        },
+        "team": "AGENT_TEAM",
+        "calls": {
+          "agg": "Count([CALL_ID])",
+          "number_format": ",.0f"
+        },
+        "calls_per_day": {
+          "agg": "Count([CALL_ID]) / CountDistinct([CALL_DATE])",
+          "number_format": ",.0f"
+        },
+        "escalated": {
+          "agg": "CountIf([WAS_ESCALATED])",
+          "number_format": ",.0f"
+        },
+        "escalation_rate": {
+          "agg": "CountIf([WAS_ESCALATED]) / Count([CALL_ID])",
+          "number_format": ".1%"
+        },
+        "avg_wait_min": {
+          "agg": "Avg(DateDiff(\"second\", [CALL_RECEIVED], [CALL_START])) / 60",
+          "number_format": ",.2f"
+        },
+        "avg_handle_min": {
+          "agg": "Avg(DateDiff(\"second\", [CALL_START], [CALL_END])) / 60",
+          "number_format": ",.2f"
+        },
+        "Account Support": {
+          "agg": "CountIf([AGENT_TEAM] = \"Account Support\") / CountDistinct([CALL_DATE])",
+          "number_format": ",.0f"
+        },
+        "Account Support rate": {
+          "agg": "CountIf([AGENT_TEAM] = \"Account Support\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Account Support\")",
+          "number_format": ".1%"
+        },
+        "Card Services": {
+          "agg": "CountIf([AGENT_TEAM] = \"Card Services\") / CountDistinct([CALL_DATE])",
+          "number_format": ",.0f"
+        },
+        "Card Services rate": {
+          "agg": "CountIf([AGENT_TEAM] = \"Card Services\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Card Services\")",
+          "number_format": ".1%"
+        },
+        "Fraud Detection": {
+          "agg": "CountIf([AGENT_TEAM] = \"Fraud Detection\") / CountDistinct([CALL_DATE])",
+          "number_format": ",.0f"
+        },
+        "Fraud Detection rate": {
+          "agg": "CountIf([AGENT_TEAM] = \"Fraud Detection\" and [WAS_ESCALATED]) / CountIf([AGENT_TEAM] = \"Fraud Detection\")",
+          "number_format": ".1%"
+        }
+      },
+      "filters": [
+        {
+          "column": "CALL_DATE",
+          "from": "2024-05-01"
+        }
+      ]
+    },
+    "REASONS": {
+      "connection": "<CONNECTION_ID>",
+      "sql": "select c.AGENT_TEAM, e.ESCALATION_REASON as REASON, e.ESCALATION_LEVEL as LEVEL from FUN.CALL_CENTER.CALLS_LOG c join FUN.CALL_CENTER.ESCALATIONS e on c.ESCALATION_ID = e.ESCALATION_ID where c.CALL_DATE >= '2024-05-01'",
+      "source_columns": [
+        "LEVEL"
+      ],
+      "columns": {
+        "reason": "REASON",
+        "team": "AGENT_TEAM",
+        "escalations": {
+          "agg": "Count([REASON])",
+          "number_format": ",.0f"
+        },
+        "minor": {
+          "agg": "CountIf([LEVEL] = \"minor\")",
+          "number_format": ",.0f"
+        },
+        "major": {
+          "agg": "CountIf([LEVEL] = \"major\")",
+          "number_format": ",.0f"
+        },
+        "critical": {
+          "agg": "CountIf([LEVEL] = \"critical\")",
+          "number_format": ",.0f"
+        }
+      },
+      "sort": {
+        "by": "escalations",
+        "direction": "desc"
+      }
+    }
+  },
+  "derived": {
+    "HOURLY": {
+      "from": "MONTHLY",
+      "columns": {
+        "hour": {
+          "formula": "DateFormat([CALL_RECEIVED], \"%H\")"
+        }
+      }
+    },
+    "MERCHANTS": {
+      "from": "MONTHLY",
+      "filters": [
+        {
+          "formula": "[MERCHANT_NAME] != \"unknown merchant\""
+        }
+      ],
+      "columns": {
+        "merchant": "MERCHANT_NAME",
+        "fraud_flagged": {
+          "agg": "Sum([FRAUD_FLAGGED])",
+          "number_format": ",.0f"
+        }
+      },
+      "top": {
+        "by": "fraud_flagged",
+        "count": 12
+      },
+      "sort": {
+        "by": "fraud_flagged",
+        "direction": "desc"
+      }
+    }
+  },
+  "charts": [
+    {
+      "manifest_chart": 0,
+      "dataset": "MONTHLY",
+      "type": "bar",
+      "x": "month",
+      "y": [
+        "Account Support",
+        "Card Services",
+        "Fraud Detection"
+      ],
+      "stacking": "stacked",
+      "title": "Call volume by team, average per day"
+    },
+    {
+      "manifest_chart": 1,
+      "dataset": "MONTHLY",
+      "type": "line",
+      "x": "month",
+      "y": [
+        "Account Support rate",
+        "Card Services rate",
+        "Fraud Detection rate",
+        "escalation_rate"
+      ],
+      "title": "Escalation rate by month"
+    },
+    {
+      "manifest_chart": 1,
+      "dataset": "MONTHLY",
+      "type": "line",
+      "x": "month",
+      "y": [
+        "avg_wait_min"
+      ],
+      "title": "Average wait by month (minutes)"
+    },
+    {
+      "manifest_chart": 2,
+      "dataset": "HOURLY",
+      "type": "bar",
+      "x": "hour",
+      "y": [
+        "calls"
+      ],
+      "title": "When the calls come in (hour of day)"
+    },
+    {
+      "manifest_chart": 3,
+      "dataset": "REASONS",
+      "type": "bar",
+      "x": "reason",
+      "y": [
+        "minor",
+        "major",
+        "critical"
+      ],
+      "stacking": "stacked",
+      "orientation": "horizontal",
+      "title": "Why calls escalate"
+    },
+    {
+      "manifest_chart": 4,
+      "dataset": "MERCHANTS",
+      "type": "bar",
+      "x": "merchant",
+      "y": [
+        "fraud_flagged"
+      ],
+      "orientation": "horizontal",
+      "title": "Merchants in fraud calls"
+    }
+  ],
+  "kpis": [
+    {
+      "dataset": "MONTHLY",
+      "value": "calls",
+      "title": "Calls, 12 months"
+    },
+    {
+      "dataset": "MONTHLY",
+      "value": "avg_wait_min",
+      "title": "Average wait (min)"
+    },
+    {
+      "dataset": "MONTHLY",
+      "value": "escalation_rate",
+      "title": "Escalation rate"
+    },
+    {
+      "dataset": "MONTHLY",
+      "value": "avg_handle_min",
+      "title": "Average handle time (min)"
+    }
+  ],
+  "tables": [
+    {
+      "dataset": "MONTHLY",
+      "fields": [
+        "team",
+        "calls",
+        "calls_per_day",
+        "avg_wait_min",
+        "escalation_rate",
+        "avg_handle_min"
+      ],
+      "title": "Team scorecard, 12 months"
+    }
+  ],
+  "controls": [
+    {
+      "dataset": "MONTHLY",
+      "field": "team",
+      "values": [
+        "Account Support",
+        "Card Services",
+        "Fraud Detection"
+      ],
+      "title": "Team",
+      "also": [
+        "REASONS",
+        "MERCHANTS"
+      ]
+    }
+  ]
+}

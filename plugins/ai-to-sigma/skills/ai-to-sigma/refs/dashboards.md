@@ -51,6 +51,12 @@ controls sit there), then charts, KPIs and tables that read it. What the mapping
 - under `charts`, any chart the manifest can't describe (Chart.js, D3, Plotly);
 - under `kpis`, `tables` and `controls`, things artifacts don't list as charts.
 
+Read the artifact's source before writing the mapping. The manifest's gaps say when series are built in code,
+tables are filled by code or the viewer can change something, but not which text or KPI is computed.
+A dataset can read a query (`connection` + `sql`) when it needs a join, and one control can filter several
+datasets (`also`). Build from the detail table and filters can reach charts the artifact couldn't split.
+For a rate or average, map the calculation, not the artifact's rounded column.
+
 Give every measure a `number_format` (`"$,.0f"`, `".1%"`); without one it shows up to 2 decimals and
 no currency. In a combo chart, put a percentage or much smaller series under `y2`.
 

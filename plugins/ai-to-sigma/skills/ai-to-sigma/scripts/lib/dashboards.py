@@ -21,17 +21,18 @@ AGG_RE = re.compile(r"\b(Sum|Count|CountDistinct|Avg|Min|Max|Median|StdDev|Varia
                     r"Percentile\w*)(If)?\s*\(", re.I)
 STRING_RE = re.compile(r'("(?:\\.|[^"\\])*")')
 REF_RE = re.compile(r"\[([^\[\]]*)\]")
+STRING_SQL_RE = re.compile(r"'(?:''|[^'])*'")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 NUMBER_FORMAT_RE = re.compile(r"[(+ -]?\$?,?(?:\.\d+)?~?[defgs%]")  # d3 number formats
 DEFAULT_NUMBER_FORMAT = ",.2~f"  # up to 2 decimals: a raw float is unreadable, but don't guess $ or %
 BUCKETS = {"month": "%Y-%m", "day": "%Y-%m-%d", "quarter": None}
 
-DATASET_KEYS = {"table", "source_columns", "columns", "filters", "top", "sort"}
+DATASET_KEYS = {"table", "sql", "connection", "source_columns", "columns", "filters", "top", "sort"}
 DERIVED_KEYS = {"from", "source_columns", "columns", "filters", "top", "sort"}
 CHART_KEYS = {"dataset", "type", "x", "y", "title", "manifest_chart", "stacking", "orientation", "y2"}
 TOP_KEYS = {"title", "dataset", "value"}
 TABLE_KEYS = {"title", "dataset", "fields"}
-CONTROL_KEYS = {"title", "dataset", "field", "values", "default"}
+CONTROL_KEYS = {"also", "title", "dataset", "field", "values", "default"}
 ROOT_KEYS = {"title", "datasets", "derived", "charts", "kpis", "tables", "controls"}
 
 
@@ -165,7 +166,16 @@ class Dataset:
 
     def __init__(self, name: str, raw: dict, where: str):
         self.name = name
-        self.conn, self.path = parse_table(raw.get("table"), where)
+        self.sql = None
+        if "sql" in raw or "connection" in raw:
+            if "table" in raw:
+                fail(f'{where} has both "table" and "sql"; use one')
+            self.conn, self.path = _text(raw.get("connection"), f"{where}.connection"), ["Custom SQL"]
+            self.sql = _text(raw.get("sql"), f"{where}.sql").strip().rstrip(";")
+            if not re.match(r"(?:select|with)\b", self.sql, re.I) or ";" in STRING_SQL_RE.sub("", self.sql):
+                fail(f"{where}.sql must be a single SELECT (or WITH … SELECT) statement")
+        else:
+            self.conn, self.path = parse_table(raw.get("table"), where)
         cols = _obj(raw.get("columns"), f"{where}.columns")
         if not cols:
             fail(f"{where}.columns is empty")
@@ -312,10 +322,13 @@ class Mapping:
                 if f not in self.datasets[t["dataset"]].fields:
                     fail(f"tables[{i}]: {f!r} is not a column of dataset {t['dataset']!r}")
         for i, c in enumerate(self.controls):
-            w, ds = f"controls[{i}]", self.datasets[c["dataset"]]
-            f = ds.fields.get(c.get("field"))
-            if f is None or f.kind != "dim":
-                fail(f"{w}.field {c.get('field')!r} must be a row-level column of dataset {ds.name!r}")
+            w = f"controls[{i}]"
+            for d in [c["dataset"]] + _list(c.get("also", []), f"{w}.also"):
+                if d not in self.datasets:
+                    fail(f"{w}.also {d!r} is not in datasets or derived")
+                f = self.datasets[d].fields.get(c.get("field"))
+                if f is None or f.kind != "dim":
+                    fail(f"{w}.field {c.get('field')!r} must be a row-level column of dataset {d!r}")
             values = _list(c.get("values"), f"{w}.values")
             if not values or not all(isinstance(v, str) for v in values):
                 fail(f"{w}.values must be a non-empty list of strings")
@@ -402,14 +415,15 @@ class Builder:
     def base(self, ds: Dataset) -> dict:
         """The table element a dataset's charts read: its warehouse columns, with its row filters.
         A derived dataset with the same table and filters shares its base's element."""
-        key = (self.m.base_of[ds.name], ds.conn, tuple(ds.path), json.dumps(ds.filters, sort_keys=True))
+        key = (self.m.base_of[ds.name], ds.conn, tuple(ds.path), ds.sql, json.dumps(ds.filters, sort_keys=True))
         b = self.bases.get(key)
         if b is None:
             eid = self.new_id("data")
             name = self.unique_name(words(f"{self.page_name} data {ds.name}"))
             b = self.bases[key] = {"id": eid, "name": name, "cols": {}, "filters": []}
             el = {"id": eid, "kind": "table", "name": name,
-                  "source": {"kind": "warehouse-table", "connectionId": ds.conn, "path": ds.path}, "columns": []}
+                  "source": {"kind": "sql", "connectionId": ds.conn, "statement": ds.sql} if ds.sql else
+                            {"kind": "warehouse-table", "connectionId": ds.conn, "path": ds.path}, "columns": []}
             b["el"] = el
             self.data_elements.append(el)
             table = ds.path[-1]
@@ -646,26 +660,29 @@ class Builder:
 
     def control(self, c: dict) -> None:
         """A list control on the dataset's source table, so every element reading it is filtered."""
-        ds = self.m.datasets[c["dataset"]]
-        base, f = self.base(ds), ds.fields[c["field"]]
-        table = ds.path[-1]
-        for r in refs(f.formula):
-            self.passthrough(base, table, r)
+        targets = [self.control_target(self.m.datasets[d], c["field"]) for d in [c["dataset"]] + c.get("also", [])]
         eid = self.new_id("control")
-        if f.column:
-            target = base["cols"][f.column]
-        else:
-            target = f"{base['id']}-calc-{slug(f.name)}"
-            base["el"]["columns"].append({"id": target, "name": f.name, "formula": qualify(f.formula, table)})
         name = c.get("title") or words(c["field"]).title()
         el = {"id": eid, "kind": "control", "controlId": slug(f"{self.prefix}-{c['field']}", 60), "name": name,
               "controlType": "list", "mode": "include", "selectionMode": "single",
               "source": {"kind": "manual", "valueType": "text", "values": c["values"], "labels": c["values"]},
-              "filters": [{"source": {"kind": "table", "elementId": base["id"]}, "columnId": target}]}
+              "filters": [{"source": {"kind": "table", "elementId": b}, "columnId": t} for b, t in dict(targets).items()]}
         if "default" in c:
             el["value"] = c["default"]
-        self.used.setdefault(ds.name, set()).add(c["field"])
-        self.add(el, "control", f"filters dataset {ds.name} on {c['field']}")
+        self.add(el, "control", f"filters {', '.join([c['dataset']] + c.get('also', []))} on {c['field']}")
+
+    def control_target(self, ds: Dataset, field: str) -> tuple[str, str]:
+        """(source table element, column) a control filters for one dataset."""
+        base, f, table = self.base(ds), ds.fields[field], ds.path[-1]
+        for r in refs(f.formula):
+            self.passthrough(base, table, r)
+        self.used.setdefault(ds.name, set()).add(field)
+        if f.column:
+            return base["id"], base["cols"][f.column]
+        target = f"{base['id']}-calc-{slug(f.name)}"
+        if target not in [x["id"] for x in base["el"]["columns"]]:
+            base["el"]["columns"].append({"id": target, "name": f.name, "formula": qualify(f.formula, table)})
+        return base["id"], target
 
     # -- layout --------------------------------------------------------------
     def layout(self, pages: list[tuple[str, list[tuple[str, str]]]]) -> str:

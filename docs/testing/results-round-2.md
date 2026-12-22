@@ -28,6 +28,32 @@ Each has a test.
   on zero, raw floats, and a helper column. The builder now has a second axis, number formats and a hidden
   rank key.
 
+## A dashboard we didn't design
+
+The 15 corpus artifacts were written for this plugin. As a reality check, an agent told nothing about Sigma or
+this plugin was given four CSV exports of call-center data and a support manager's request, and built
+`fixtures/blind-artifacts/SupportOpsDashboard.jsx` (639 lines).
+
+**First read: poor, and silent about it.** The reader found none of the 4 datasets (they are CSV text, not arrays of
+objects) and one false one. It found 5 of 6 charts, 4 of them with no series, and said nothing about the KPIs, the
+scorecard table, the team filter or the toggles. `--strip-data` would also have cut an array that isn't data.
+
+**After the fixes:** all 4 datasets are read, and what the reader can't map is listed as a gap. With a hand-written mapping,
+`build-dashboard-spec.py` built 12 elements, accepted on the first dry run. Compared with the artifact's embedded data:
+
+| Check | Values | Result |
+|---|---|---|
+| KPIs, volume per day, escalation rate, wait, hours, reasons, scorecard calls | 136 | Match (wait and handle time within the artifact's own rounding) |
+| Team filter: KPI and hours for one team | 2 | Match |
+| Top 12 merchants | 12 | Match, plus 2 more: six merchants tie at the cut, and the artifact dropped two of them |
+
+**What didn't carry over:** the "What to say in the meeting" text, changes against the first quarter (KPI notes and two
+scorecard columns), the "All teams" row, the two toggles, and colors. **What got better:** hours, reasons and merchants now
+respond to the team filter, which the artifact's exports couldn't support.
+
+The mapping still took reading the source. The fixes were made after seeing this artifact, so the next unseen one
+will show how far they generalize.
+
 ## Corrections to round 1
 
 - The report that `TeamsMessages` is described wrongly was mistaken: Microsoft defines it as searching
@@ -38,8 +64,7 @@ Each has a test.
 
 ## What this doesn't show
 
-- The 15 mappings were written by the same effort that wrote the builder, against one table. A dashboard
-  someone else made, on other data, is the next real test.
+- One blind artifact is one sample, and it was made by an AI, not taken from a customer.
 - Six of the 15 pages were looked at, not all.
 - Not generated: KPI deltas, date-range controls, radar charts (built as bars), colors.
 - The MCP path, the app builder (G2) and the other checks in round 1's list J are still for the owner.
@@ -51,5 +76,5 @@ Each has a test.
 | 56 dry runs + 4 agent prompts | 3 | 6 | 36 s |
 | 15 dry runs + in-place update + 19 comparisons | 36 | 0 | under 2 min |
 
-No workbook was created or deleted in round 2. The standing workbook
-(`ai-to-sigma test - C2 smoke`) was updated in place.
+One workbook was created in round 2 (`ai-to-sigma test - Support ops review`); none was deleted. The standing
+workbook (`ai-to-sigma test - C2 smoke`) was updated in place.

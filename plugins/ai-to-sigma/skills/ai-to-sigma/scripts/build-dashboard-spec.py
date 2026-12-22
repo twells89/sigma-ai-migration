@@ -43,6 +43,10 @@ from Sigma MCP `describe`; the script never invents one):
   "controls": [{"dataset": "d", "field": "region", "values": ["West", "East"], "default": "West"}]
 }
 
+Instead of "table", a dataset can read a query, for joins: "connection": "<connectionId>", "sql":
+"SELECT …" (one statement); "columns" and formulas then name the query's output columns.
+A control's "also": ["other dataset"] filters more datasets that have the same field.
+
 "derived" says which dataset a computed chart variable (topFive, joined, filtered) comes from;
 without it that chart is skipped. "charts" declares what the manifest can't say (Chart.js, D3,
 Plotly, extra datasets); "manifest_chart" (0-based) replaces that manifest chart. Chart types:

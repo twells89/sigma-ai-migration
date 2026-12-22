@@ -339,6 +339,46 @@ class Readable(Base):
                 self.build("13-formatted-strings", mapping=raw)
 
 
+class SqlSource(Base):
+    SQL = "select a.REGION, b.KIND, a.N from DB.S.A a join DB.S.B b using (ID)"
+
+    def with_sql(self, **kw):
+        raw = self.mapping("07-filter-control")
+        (name, main), = raw["datasets"].items()
+        raw["datasets"]["joined_ds"] = {"connection": "<CONNECTION_ID>", "sql": self.SQL, "source_columns": ["N"],
+                                        "columns": {"region": "REGION", "kind": "KIND", "n": {"agg": "Sum([N])"}}, **kw}
+        raw.setdefault("charts", []).append({"dataset": "joined_ds", "type": "bar", "x": "kind", "y": ["n"]})
+        return raw
+
+    def test_dataset_from_a_query(self):
+        contents, _ = self.build("07-filter-control", mapping=self.with_sql())
+        base = [e for e in contents["elements"] if e.get("source", {}).get("kind") == "sql"]
+        self.assertEqual(len(base), 1)
+        self.assertEqual(base[0]["source"], {"kind": "sql", "connectionId": "<CONNECTION_ID>", "statement": self.SQL})
+        self.assertEqual(formulas(base[0])["N"], "[Custom SQL/N]")
+
+    def test_control_can_filter_several_datasets(self):
+        raw = self.with_sql()
+        raw["controls"][0]["also"] = ["joined_ds"]
+        contents, _ = self.build("07-filter-control", mapping=raw)
+        (ctl,) = [e for e in contents["elements"] if e["kind"] == "control"]
+        by_id = {e["id"]: e for e in contents["elements"]}
+        self.assertEqual(sorted(by_id[f["source"]["elementId"]]["source"]["kind"] for f in ctl["filters"]),
+                         ["sql", "warehouse-table"])
+        for f in ctl["filters"]:
+            self.assertIn(f["columnId"], [c["id"] for c in by_id[f["source"]["elementId"]]["columns"]])
+
+    def test_bad_sql_sources(self):
+        for kw in ({"table": "c:D.S.T"}, {"sql": ""}, {"connection": None}, {"sql": "drop table x"},
+                   {"sql": "select 1; delete from t"}):
+            with self.subTest(kw), self.assertRaises(SystemExit):
+                self.build("07-filter-control", mapping=self.with_sql(**kw))
+        raw = self.with_sql()
+        raw["controls"][0]["also"] = ["nope"]
+        with self.assertRaises(SystemExit):
+            self.build("07-filter-control", mapping=raw)
+
+
 class SecondAxisFromSource(unittest.TestCase):
     def test_yaxisid_in_recharts_source(self):
         src = """<ComposedChart data={d}><XAxis dataKey="r"/><YAxis yAxisId="l"/><YAxis yAxisId="r" orientation="right"/>

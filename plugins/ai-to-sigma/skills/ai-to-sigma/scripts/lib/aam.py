@@ -9,6 +9,7 @@ Nothing here executes source code, calls a network, or writes to Sigma.
 from __future__ import annotations
 
 import bisect
+import csv
 import hashlib
 import json
 import os
@@ -340,6 +341,55 @@ def _find_array_literals(src: str) -> list[tuple[int, int]]:
     return spans
 
 
+_CSV_TEXT_RE = re.compile(r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*`([^`]*)`")
+_NUM_CELL_RE = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+
+
+def _num_cell(v: str) -> Any:
+    v = v.strip()
+    if not _NUM_CELL_RE.fullmatch(v):
+        return v
+    return int(v) if re.fullmatch(r"-?\d+", v) else float(v)
+
+
+def csv_text_datasets(src: str) -> list[dict[str, Any]]:
+    """Datasets pasted as CSV text in a template literal: const X = `a,1\nb,2\n…`.
+
+    Column names come from a header row, else from a comment just above with as many names, else
+    col_1…. A variable built from the text (const SALES = parse(SALES_CSV)) names the dataset,
+    since that is what the charts use. Text that isn't clearly a table (3+ rows, equal cell
+    counts, a numeric column, no ${}) is left alone."""
+    out = []
+    for m in _CSV_TEXT_RE.finditer(src):
+        var, body = m.group(1), m.group(2)
+        if "${" in body or "{" in body or re.match(r"\s*[Mm]\s*-?[\d.]", body):  # template, CSS, SVG path
+            continue
+        lines = [ln for ln in body.splitlines() if ln.strip()]
+        cells = [r for r in csv.reader(lines, skipinitialspace=True) if r]
+        width = len(cells[0]) if cells else 0
+        if width < 2 or len(cells) < 3 or len(cells) != len(lines) or any(len(r) != width for r in cells):
+            continue
+        header = None
+        if all(re.fullmatch(r"[A-Za-z_][\w .%$()/#-]*", c.strip()) for c in cells[0]):
+            header = [c.strip() for c in cells[0]]
+        data = cells[1:] if header else cells
+        numeric = [i for i in range(width) if any(r[i].strip() for r in data)
+                   and all(not r[i].strip() or _NUM_CELL_RE.fullmatch(r[i].strip()) for r in data)]
+        if not numeric or len(data) < (2 if header else 3):
+            continue
+        if header is None:
+            note = re.search(r"//\s*([^\n]+)\n\s*$", src[:m.start()])
+            names = [c.strip() for c in note.group(1).split(",")] if note else []
+            header = names if len(names) == width and all(names) else [f"col_{i + 1}" for i in range(width)]
+        users = [u.group(1) for u in re.finditer(r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]*)", src)
+                 if u.group(1) != var and re.search(r"(?<![\w$])" + re.escape(var) + r"(?![\w$])", u.group(2))]
+        out.append({"name": users[0] if len(users) == 1 else var, "columns": header,
+                    "numeric_columns": [header[i] for i in numeric],
+                    "data": [{h: _num_cell(c) for h, c in zip(header, r)} for r in data],
+                    "span": [m.start(2), m.end(2)], "lines": lines, "header_lines": len(cells) - len(data)})
+    return out
+
+
 _PAIR_RE = re.compile(r"""([A-Za-z_$][\w$]*|"[^"]+"|'[^']+')\s*:\s*"""
                       r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`|[^,{}]+)""")
 
@@ -358,6 +408,8 @@ def find_hardcoded_datasets(src: str) -> list[dict[str, Any]]:
         keys = [k for k, _ in pairs]
         rows = len(_split_top_objects(literal))
         numeric_cols = [k for k, v in pairs if re.match(r"-?\.?\d", v)]
+        if not keys and not nm:  # e.g. an array of JSX or shorthand objects: nothing to map
+            continue
         out.append({
             "name": nm.group(1) if nm else None,
             "rows": rows,
@@ -384,6 +436,8 @@ def analyze_artifact(path: Path) -> dict[str, Any]:
     chart_libs = sorted(chart_libs)
     input_hits = sum(len(re.findall(p, src)) for p in INPUT_SIGNALS)
     datasets = find_hardcoded_datasets(src) + [
+        {"name": d["name"], "rows": len(d["data"]), "columns": d["columns"], "numeric_columns": d["numeric_columns"]}
+        for d in csv_text_datasets(src)] + [
         {"name": name, "rows": len(rows), "columns": list(rows[0]) if rows else [],
          "numeric_columns": [k for k, v in (rows[0].items() if rows else []) if isinstance(v, (int, float))]}
         for name, rows in html_tables(src)]
@@ -402,6 +456,8 @@ def analyze_artifact(path: Path) -> dict[str, Any]:
         "network_calls": fetches,
         "hardcoded_datasets": [{k: v for k, v in d.items() if k != "span"} for d in datasets],
         "charts": find_charts(src),
+        "controls": find_controls(src),
+        "html_tables": len(re.findall(r"<table\b", src, flags=re.I)),
         "bytes": len(src.encode("utf-8")),
         "kind": kind,
     }
@@ -429,6 +485,16 @@ def _recharts_blocks(src: str):
         pos = lst[i] + len(m.group(1)) + 8
 
 
+def find_controls(src: str) -> list[str]:
+    """React state the viewer changes (filters, toggles, sort): useState variables whose setter is
+    passed to an on… handler."""
+    out = []
+    for var, setter in re.findall(r"\[\s*([A-Za-z_$][\w$]*)\s*,\s*([A-Za-z_$][\w$]*)\s*\]\s*=\s*(?:React\.)?useState\b", src):
+        if re.search(r"\bon[A-Z]\w*=\{[^\n]*?(?<![\w$])" + re.escape(setter) + r"(?![\w$])", src):
+            out.append(var)
+    return out
+
+
 def find_charts(src: str) -> list[dict[str, Any]]:
     """Best-effort chart inventory (Recharts JSX; chart.js/plotly by type only)."""
     charts = []
@@ -451,6 +517,8 @@ def find_charts(src: str) -> list[dict[str, Any]]:
             x = axis.group(1) if axis else (pie[0][1] if pie else None)
         charts.append({"library": "recharts", "type": ctype, "data": data.group(1) if data else None,
                        "x": x, "y": ys or ([pie[0][0]] if pie else [])})
+        if re.search(r"<(?:Bar|Line|Area|Scatter|Radar)\b[^>]*dataKey=\{\s*(?![\s\"'])", inner):
+            charts[-1]["dynamic_series"] = True  # dataKey={t}: the series are chosen in code
     if "react-chartjs-2" in src:
         for m in re.finditer(r"<(Line|Bar|Pie|Doughnut|Scatter|Radar|Bubble|PolarArea)\b[^>]*\bdata=\{([A-Za-z_$][\w$.]*)\}", src):
             charts.append({"library": "chart.js", "type": m.group(1).lower(), "data": m.group(2), "x": None, "y": []})
@@ -510,6 +578,8 @@ def extract_datasets(src: str) -> dict[str, list[dict[str, Any]]]:
     for i, d in enumerate(find_hardcoded_datasets(src), 1):
         start, end = d["span"]
         out[d["name"] or f"dataset_{i}"] = js_literal_rows(src[start:end])
+    for d in csv_text_datasets(src):
+        out.setdefault(d["name"], d["data"])
     for name, rows in html_tables(src):
         out.setdefault(name, rows)
     return out
@@ -517,8 +587,13 @@ def extract_datasets(src: str) -> dict[str, list[dict[str, Any]]]:
 
 def strip_hardcoded_data(src: str, keep_rows: int = 3) -> tuple[str, int]:
     """Truncate big embedded arrays to `keep_rows` sample objects. Returns (new_src, arrays_changed)."""
-    spans = _find_array_literals(src)
     changed = 0
+    for d in reversed(csv_text_datasets(src)):
+        keep = d["header_lines"] + keep_rows
+        if len(d["lines"]) > keep:
+            src = src[:d["span"][0]] + "\n" + "\n".join(d["lines"][:keep]) + "\n" + src[d["span"][1]:]
+            changed += 1
+    spans = [tuple(d["span"]) for d in find_hardcoded_datasets(src)]  # data only, never other arrays
     for start, end in reversed(spans):
         literal = src[start:end]
         objs = _split_top_objects(literal)
@@ -708,6 +783,18 @@ def assess_target(a: Asset, intents: list[dict[str, str]]) -> tuple[str, str, li
         ds = (a.artifact or {}).get("hardcoded_datasets", [])
         if ds:
             gaps.append(f"{len(ds)} hardcoded dataset(s) found; map each to a warehouse table or label the chart as a snapshot.")
+        art = a.artifact or {}
+        dyn = [str(c.get("data")) for c in art.get("charts", []) if c.get("dynamic_series")]
+        if dyn:
+            gaps.append(f"{len(dyn)} chart(s) build their series in code (data: {', '.join(dyn)}); a chart inside a loop "
+                        "may also be drawn several times. Read the source and declare them in the mapping's \"charts\".")
+        if art.get("html_tables") and not any(str(d.get("name", "")).startswith("table_") for d in ds):
+            gaps.append(f"{art['html_tables']} table(s) filled by code; declare them in the mapping's \"tables\".")
+        if art.get("controls"):
+            gaps.append(f"The viewer can change {', '.join(art['controls'])}; add a Sigma control for each filter or toggle "
+                        "that matters.")
+        if art.get("charts") or ds:
+            gaps.append("KPI tiles and text computed in code are not listed here; check the source for them.")
         return "sigma-workbook", "partial", gaps
     if a.type == "artifact-app":
         gaps.append("App UI code does not translate; package source + data mapping + prompt for the app builder (or rebuild as a Sigma data app).")
