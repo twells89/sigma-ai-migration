@@ -238,6 +238,12 @@ python3 scripts/app-package.py --manifest <app>.aam.json --mapping data-mapping.
   query the table after each. Tell the user that
   anything calling the agent through the API or MCP can write without asking.
 
+**To repeat these checks** (after a plugin change, or nightly), put the elements and prompts in a
+config and run `python3 scripts/live-check.py --config ./ai-migration/live-check.json`. It compares
+charts with expected-values elements, asks each prompt once and re-asks only failures, and stops at
+`--max-exports` and `--max-agent-calls`. It never creates or deletes a workbook. Agent calls use
+AI credits: tell the user how many before you run them. Add `--tiers dry-run` to only validate specs.
+
 ## Phase 9 — Report and keep
 
 ```bash

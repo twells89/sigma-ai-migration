@@ -220,6 +220,10 @@ questions and removed tools.
   The failing run answered -34.36% where -34.17% was expected, because the agent used 89 days.
   An export confirmed the 89-day figure exactly. `refs/instruction-rewrite.md` now says to give
   window bounds explicitly.
+- **How far to trust the grading:** numbers were compared with values computed live. The refusal
+  prompts (unanswerable, removed tool) were graded with text patterns that follow this run's wording,
+  so those 7 passes are weaker evidence. A later re-ask of one gave three correct refusals, two of which
+  the pattern rejected.
 - **Outside the pass criteria:**
   - Next-step offers appeared unless the instructions ruled them out.
   - One answer ran 96 words against an "under 80 words" rule.
