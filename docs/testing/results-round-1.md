@@ -3,7 +3,7 @@
 Plan: [`docs/testing-plan.md`](../testing-plan.md). Branch `testing/round-1`.
 
 **Summary.** The offline tier ran in full. Seven workstreams (A, B, C1, D, E, G1, H), then F, added
-**307 tests** to the 39 that already existed, for **346 tests**, all passing (about 100 s, Python 3.13).
+**312 tests** to the 39 that already existed, for **351 tests**, all passing (about 115 s, Python 3.13).
 The suite and every script also pass on Python 3.9.25.
 
 The subagents filed **70 bugs as failing tests**. Workstream H found one more and three wrong doc
@@ -13,9 +13,16 @@ those fixes, plus about 20 fixes with no test of their own; all are now fixed an
 "Final review" below). **No bug that has a reproduction test is open.** The open items below are design
 questions, doc gaps and known limitations, each with a reproduction.
 
-The live tier was **skipped**: `SIGMA_BASE_URL`, `SIGMA_CLIENT_ID` and `SIGMA_CLIENT_SECRET` were
-not set in the cloud session. So C2 and I did not run, nothing was created in Sigma, and the
-cleanup list has **0 items**. J and G2 are for the owner to run locally (listed below).
+The live tier ran in a second pass, once a test org's API client credentials were available (see
+"Live tier" below):
+- Every generated agent spec was dry-run through the REST API: 56 of 56 accepted.
+- C2 matched all 15 dashboards to their SQL, 13 on the first build.
+- I passed 29 of 30 agent runs across 10 agents.
+- It found 5 more plugin bugs (all fixed, with tests), corrected the C1 SQL, and filled doc gaps.
+- It created **11 workbooks** (1 for C2, 10 for I), all named `ai-to-sigma test - …` in My
+  Documents. Their IDs are kept out of this repo.
+
+J and G2 are for the owner to run locally (listed below).
 
 Run the tests with:
 
@@ -33,20 +40,20 @@ pass now.
 | A. Real-format exports | 56 fixtures (127 files): ChatGPT 10, Claude 18, Copilot 18, Gemini 10 | 86 | 86 | 0 | 26 | 0 |
 | B. Robustness and security | Hostile text, malformed files, 50 MB inputs, zips, symlinks, `$[file()]` escapes | 63 | 63 | 0 | 22 | 0 |
 | C1. Dashboard artifacts (offline) | 15 artifacts with SQL; `compare-values.py` on exact, rounded, missing, extra, duplicate, `%`, `$`, null | 47 | 47 | 0 | 9 | 0 |
-| C2. Dashboard artifacts (live) | Skipped: no live secrets | — | — | — | — | — |
+| C2. Dashboard artifacts (live) | 15 dashboards in 1 workbook, values checked against live SQL | 15 | 15 | 0 | 3 (+ C1 SQL corrected) | 2 (design) |
 | D. Instruction rewrite | 15 sources with traps, each with a rewrite | 27 | 27 | 0 | 5 | 0 (10 doc gaps, below) |
 | E. Assessment at scale | 250 assets, usage CSV, 24 planted near-duplicate pairs, 20 sensitive assets | 19 | 19 | 0 | 3 | 0 |
 | F. Determinism | 159 manifests and every build output, twice and in two folders | 16 | 16 | 0 | 2 | 0 (1 design question) |
 | G1. App packages (offline) | 3 apps × 4 variants (plain, `--strip-data`, write-back mapping, both) | 25 | 25 | 0 | 3 | 0 |
 | G2. App builder (manual) | For the owner (below) | — | — | — | — | — |
 | H. Docs as tests | 6 docs, every command and path; `claude plugin validate --strict`; Python 3.9 | 5 | 5 | 0 | 1 code + 3 doc | 0 |
-| I. Agents (live) | Skipped: no live secrets | — | — | — | — | — |
+| I. Agents (live) | 10 agents, 28 golden prompts, failing prompts re-asked twice | 30 runs | 29 | 1 (flaky 2/3) | 2 | 0 |
 | J. Local-only checks | For the owner (below) | — | — | — | — | — |
 | Final review | Regression and coverage tests (`test_cli_fixes.py`) | 19 | 19 | 0 | 1 regression + 3 defects | 0 |
 | Existing tests | `test_aam.py`, `test_tools.py` | 39 | 39 | 0 | — | — |
 
 H's 5 tests are the 4 in `test_docs.py` plus the regression test for its code fix, in
-`test_cli_fixes.py`. That file's other 19 tests come from the final review.
+`test_cli_fixes.py`. Of that file's other tests, 19 come from the final review and 5 from bugs found in the live tier.
 
 ### What the fixes changed (by area)
 
@@ -166,12 +173,69 @@ dependencies). The synthetic instructions are templated, so tune the threshold o
    whose regex includes a token prefix, so the scan prints that one line. Every other file is
    clean. Suggest adding `':!docs/testing-plan.md'` to the first `git grep`.
 8. **`build-agent-spec.py` doesn't escape `{{` in instructions** (B, noted). The MCP program path
-   does. It's unclear whether chips are parsed on the REST path. The live tier (I) should check it.
+   does. It's unclear whether chips are parsed on the REST path; the live run didn't exercise it.
+
+## Live tier
+
+This ran against a test org with Sigma agents and the Sigma Sample Database, through the REST API
+with client credentials. The Sigma CLI wasn't used: its sign-in is interactive.
+
+**Dry runs: 56 of 56 accepted.** Every agent or skill manifest from the fixtures and the worked
+example went through `build-agent-spec.py` and `post-workbook.py --dry-run` on the Plugs table.
+Sigma created nothing and returned no warnings.
+
+**C2: all 15 dashboards match, 13 on the first build.** They were built as one workbook, one page
+per artifact. Expected values came from a custom-SQL element exported in the same run, so they are
+today's numbers. Each chart was built on the Plugs table, exported, and checked with
+`compare-values.py`.
+- The two first-build misses are now documented in `refs/dashboards.md`:
+  - **Top-N with ties:** `rank` kept ties and returned 9 rows instead of 5.
+  - **Scatter:** a scatter on detail rows plots every row instead of aggregating.
+- Bugs fixed:
+  - text fields always read as DIFF in `compare-values.py`;
+  - only one `--key` was allowed, so data keyed by region and brand gave false differences;
+  - `post-workbook.py` reported a false readback mismatch (layout newline, `order` key).
+- The C1 SQL now uses the real columns. Revenue is `PRICE*QUANTITY`, there is no `REGION` or
+  `REVENUE` column, a timestamp `BETWEEN` dropped a day, and Bose is stored as `Bose®`.
+- Open (design): `--tolerance` applies to every mapped field, so artifact 13 needed two runs for
+  a rounded margin. And derived datasets (`topFive = data.slice(0, 5)`) can't be checked because
+  they aren't literal arrays.
+- Calls: 52 exports out of a budget of 120.
+
+**I: 29 of 30 runs pass.** There were 10 agents: the four Plugs agents, plus six new ones in
+`examples/plugs/round2/`. Their prompts cover date windows, margins, ties, unanswerable
+questions and removed tools.
+
+| Prompt type | Runs passed |
+|---|---|
+| Ranking or lookup | 4/4 |
+| Ratio or margin | 6/6 |
+| Count | 1/1 |
+| Date window | 8/9 |
+| Ties | 3/3 |
+| Unanswerable | 3/3 |
+| Removed tool | 4/4 |
+
+- **The flaky prompt:** "lowest margin percentage over the last 90 full days" passed 2 of 3.
+  The failing run answered -34.36% where -34.17% was expected, because the agent used 89 days.
+  An export confirmed the 89-day figure exactly. `refs/instruction-rewrite.md` now says to give
+  window bounds explicitly.
+- **Outside the pass criteria:**
+  - Next-step offers appeared unless the instructions ruled them out.
+  - One answer ran 96 words against an "under 80 words" rule.
+  - One passing answer made a wrong side claim: "nearly double" where the real ratio is 1.67x.
+- **Bugs fixed:**
+  - Connector names inside snake_case tool names (`create_jira_issue`) weren't detected.
+  - A connector named only in the instructions left the asset `direct` with no gap.
+- **Open (minor):** the Copilot `TeamsMessages` reason says "knowledge pointer", which is wrong
+  for a messaging capability. Web search can also be listed twice, once as a tool and once from
+  the instructions.
+- Calls: 30 agent calls out of a budget of 45, and 11 exports.
+
+**Cleanup:** 11 workbooks. The orchestrator holds the list with IDs; it isn't committed.
 
 ## Skipped and why
 
-- **C2 and I (live REST):** `SIGMA_BASE_URL`, `SIGMA_CLIENT_ID` and `SIGMA_CLIENT_SECRET` were not
-  set in this environment. Nothing was written to Sigma.
 - **G2 and J:** owner-run by design (private-beta UI and local MCP).
 
 ## For the owner (G2 and J)
@@ -205,9 +269,8 @@ What each app should get you:
 - `--format mcp` against the code-rep MCP server (never run yet).
 - All four agent tool kinds on a second org.
 - The G2 app-builder runs above.
-- When live secrets are available, C2 and I from the plan. C2 should re-query the C1 SQL at run time.
-  The corpus values are offline placeholders, and some column names in the SQL are guesses
-  (see `fixtures/artifacts-corpus/README.md`).
+- Re-run C2 and I when the plugin changes. The C1 SQL now uses the real Plugs columns, and C2's
+  expected values come from custom SQL at run time.
 
 ## Where things are
 
