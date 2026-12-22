@@ -6,8 +6,10 @@ Usage:
       --actual sigma-result.csv --key region=REGION --map revenue=TOTAL_REVENUE [--map orders=ORDERS] \
       [--tolerance 0.005]
 
---actual is the result of querying the rebuilt Sigma element (Sigma MCP `query`), saved as
-CSV or JSON (list of objects). --key / --map pair a source field with the Sigma column.
+--actual is the result of querying the rebuilt Sigma element (Sigma MCP `query`, or the REST
+export of the element), saved as CSV or JSON (list of objects). --key / --map pair a source
+field with the Sigma column. Repeat --key (or comma-separate pairs) for a composite key.
+Numbers compare within --tolerance; text compares trimmed and case-blind.
 
 A chat artifact's embedded data is a snapshot from when the chat ran, so differences
 can be real data changes rather than build errors. The report says which rows differ;
@@ -68,7 +70,8 @@ def main() -> int:
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--actual", required=True)
-    ap.add_argument("--key", required=True, help="sourceField=SigmaColumn")
+    ap.add_argument("--key", required=True, action="append",
+                    help="sourceField=SigmaColumn; repeat it (or comma-separate pairs) for a composite key")
     ap.add_argument("--map", action="append", default=[], help="sourceField=SigmaColumn (repeatable)")
     ap.add_argument("--tolerance", type=float, default=0.0,
                     help="relative tolerance; default 0 = exact match (loosen only if the source rounded its numbers)")
@@ -82,31 +85,41 @@ def main() -> int:
         raise SystemExit(f"Dataset {args.dataset!r} not found. Available: {', '.join(datasets)}")
     expected = datasets[args.dataset]
     actual = load_rows(Path(args.actual))
-    sk, ak = args.key.split("=", 1)
+    keys = [p.split("=", 1) for k in args.key for p in k.split(",") if p.strip()]
+    if any(len(k) != 2 for k in keys):
+        raise SystemExit("--key takes sourceField=SigmaColumn pairs.")
+    src_key = lambda row: " | ".join(str(row.get(f)).strip().lower() for f, _ in keys)  # noqa: E731
+    act_key = lambda row: " | ".join(str(row.get(c)).strip().lower() for _, c in keys)  # noqa: E731
+    show_key = lambda row: " | ".join(str(row.get(f)) for f, _ in keys)  # noqa: E731
     pairs = [x.split("=", 1) for x in args.map]
     amap, dupes = {}, []
     for r in actual:
-        k = str(r.get(ak)).strip().lower()
+        k = act_key(r)
         if k in amap:
             dupes.append(k)
         amap[k] = r
 
     rows, bad = [], 0
     for e in expected:
-        k = str(e.get(sk)).strip().lower()
+        k = src_key(e)
         a = amap.get(k)
         if a is None:
-            rows.append((e.get(sk), "missing in Sigma", "", "", ""))
+            rows.append((show_key(e), "missing in Sigma", "", "", ""))
             bad += 1
             continue
         for sf, ac in pairs:
             ev, av = num(e.get(sf)), num(a.get(ac))
             both_empty = is_empty(e.get(sf)) and is_empty(a.get(ac))
-            ok = both_empty or (ev is not None and av is not None
-                                and abs(ev - av) <= max(args.tolerance * abs(ev), 1e-6))
+            if ev is None and av is None and not both_empty:
+                # text on both sides (a brand, a label): compare as text, trimmed and case-blind
+                ev, av = str(e.get(sf)).strip(), str(a.get(ac)).strip()
+                ok = ev.casefold() == av.casefold()
+            else:
+                ok = both_empty or (ev is not None and av is not None
+                                    and abs(ev - av) <= max(args.tolerance * abs(ev), 1e-6))
             bad += 0 if ok else 1
-            rows.append((e.get(sk), sf, ev, av, "match" if ok else "DIFF"))
-    extra = set(amap) - {str(e.get(sk)).strip().lower() for e in expected}
+            rows.append((show_key(e), sf, ev, av, "match" if ok else "DIFF"))
+    extra = set(amap) - {src_key(e) for e in expected}
     bad += len(extra) + len(dupes)
 
     print(f"{'KEY':<18} {'FIELD':<14} {'SOURCE':>14} {'SIGMA':>14}  RESULT")

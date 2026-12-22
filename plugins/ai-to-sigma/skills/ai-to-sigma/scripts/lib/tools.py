@@ -148,6 +148,10 @@ def _norm_formula(f: Any) -> Any:
     return f.lower().replace("_", " ") if isinstance(f, str) else f
 
 
+# Keys Sigma adds to elements on write (live test 2026-12-22: tables gain "order").
+SERVER_ADDED_ELEMENT_KEYS = {"order"}
+
+
 def compare_readback(sent: dict[str, Any], got: dict[str, Any]) -> list[str]:
     """Differences between the `contents` sent (PUT/POST) and the `contents` read back.
 
@@ -180,10 +184,15 @@ def compare_readback(sent: dict[str, Any], got: dict[str, Any]) -> list[str]:
             if norm(ac) != norm(bc):
                 problems.append(f"element {eid}: columns differ after write")
         for k in sorted(set(a) | set(b)):
+            if k in SERVER_ADDED_ELEMENT_KEYS and k not in a:
+                continue
             if canon(a.get(k)) != canon(b.get(k)):
                 problems.append(f"element {eid}: '{k}' differs after write")
     for k in ("pages", "layout"):
-        if k in sent and canon(sent.get(k)) != canon(got.get(k)):
+        sv, gv = sent.get(k), got.get(k)
+        if isinstance(sv, str) and isinstance(gv, str):  # Sigma appends a newline to layout
+            sv, gv = sv.strip(), gv.strip()
+        if k in sent and canon(sv) != canon(gv):
             problems.append(f"'{k}' differs after write")
     return problems
 

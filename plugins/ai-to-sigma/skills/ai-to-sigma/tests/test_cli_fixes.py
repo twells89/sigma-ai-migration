@@ -278,5 +278,50 @@ class LiveRoundFindings(Tmp):
         self.assertTrue(any("zendesk" in g.lower() for g in m["targets"]["sigma"]["gaps"]), m["targets"]["sigma"]["gaps"])
 
 
+
+class LiveDashboardFindings(Tmp):
+    """Found by the live dashboard run (workstream C2)."""
+
+    def manifest_for(self, js):
+        art = self.d / "exports" / "claude" / "d.jsx"
+        art.parent.mkdir(parents=True, exist_ok=True)
+        art.write_text(js)
+        r = run("read-exports.py", self.d / "exports", "--out", self.d / "m", "--workdir", self.d / "w", cwd=self.d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return next((self.d / "m").glob("*.aam.json"))
+
+    def compare(self, man, csv_text, *args):
+        actual = self.d / "a.csv"
+        actual.write_text(csv_text)
+        return run("compare-values.py", "--manifest", man, "--dataset", "rows", "--actual", actual, *args, cwd=self.d)
+
+    def test_text_fields_compare_as_text(self):
+        man = self.manifest_for("const rows = [{rank: 1, brand: 'Samsung'}, {rank: 2, brand: 'LG'}, {rank: 3, brand: 'Sony'}];")
+        r = self.compare(man, "RANK,BRAND\n1,Samsung\n2,LG\n3,Sony\n", "--key", "rank=RANK", "--map", "brand=BRAND")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        r = self.compare(man, "RANK,BRAND\n1,Samsung\n2,LG\n3,Bose\n", "--key", "rank=RANK", "--map", "brand=BRAND")
+        self.assertEqual(r.returncode, 1, r.stdout)
+
+    def test_composite_key(self):
+        man = self.manifest_for("const rows = [{region: 'West', brand: 'LG', v: 1}, {region: 'West', brand: 'Sony', v: 2},"
+                                " {region: 'East', brand: 'LG', v: 3}];")
+        csv_ok = "REGION,BRAND,V\nWest,LG,1\nWest,Sony,2\nEast,LG,3\n"
+        for key_args in (["--key", "region=REGION", "--key", "brand=BRAND"], ["--key", "region=REGION,brand=BRAND"]):
+            r = self.compare(man, csv_ok, *key_args, "--map", "v=V")
+            self.assertEqual(r.returncode, 0, r.stdout)
+        r = self.compare(man, "REGION,BRAND,V\nWest,LG,1\nWest,Sony,9\nEast,LG,3\n",
+                         "--key", "region=REGION", "--key", "brand=BRAND", "--map", "v=V")
+        self.assertEqual(r.returncode, 1, r.stdout)
+
+    def test_readback_ignores_server_formatting(self):
+        import tools
+        sent = {"layout": "<page/>", "elements": [{"id": "t1", "kind": "table", "columns": []}]}
+        got = {"layout": "<page/>\n", "elements": [{"id": "t1", "kind": "table", "columns": [], "order": 0}]}
+        self.assertEqual(tools.compare_readback(sent, got), [])
+        got["elements"][0]["kind"] = "chart"
+        self.assertTrue(tools.compare_readback(sent, got))
+        self.assertTrue(tools.compare_readback({"layout": "<a/>"}, {"layout": "<b/>"}))
+
+
 if __name__ == "__main__":
     unittest.main()

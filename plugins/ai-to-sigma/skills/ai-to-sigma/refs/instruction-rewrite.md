@@ -31,6 +31,10 @@ no longer has. Change as little as possible.
 - **Date windows**: don't trust a table description's "data ends yesterday". Tell the
   agent to anchor windows to the latest date in the data and to use full days only
   ("the 7 full days before the latest date").
+  Give the bounds explicitly ("start = latest date − 90 days, end = latest date − 1 day;
+  count both ends"): in a 2026-12-22 run an agent asked for "the last 90 full days" used
+  89 days once in three runs. When testing, check the numbers, not the dates the answer
+  states.
 - **Strict formats**: Sigma agents add helpful next-step suggestions. If the source
   promised an exact shape ("five bullets"), say "and nothing else", and also say
   "Do not add next steps, suggestions, follow-up questions or offers to dig deeper":
