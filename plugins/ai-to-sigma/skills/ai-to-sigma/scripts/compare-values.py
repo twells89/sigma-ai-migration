@@ -9,7 +9,13 @@ Usage:
 --actual is the result of querying the rebuilt Sigma element (Sigma MCP `query`, or the REST
 export of the element), saved as CSV or JSON (list of objects). --key / --map pair a source
 field with the Sigma column. Repeat --key (or comma-separate pairs) for a composite key.
-Numbers compare within --tolerance; text compares trimmed and case-blind.
+Numbers compare within --tolerance; text compares trimmed and case-blind. When only one field
+was rounded in the source, give it its own tolerance: --map margin=MARGIN~0.005
+
+Charts often draw data derived in code (`topFive = [...rows].sort(…).slice(0, 5)`), which has
+no rows of its own in the source. Check it from its base dataset:
+  --dataset rows --sort revenue:desc --limit 5        # top 5
+  --dataset rows --where region=West                  # a filtered view
 
 A chat artifact's embedded data is a snapshot from when the chat ran, so differences
 can be real data changes rather than build errors. The report says which rows differ;
@@ -18,6 +24,7 @@ a person decides whether the warehouse table is the right source.
 import argparse
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -65,6 +72,54 @@ def resolve_source(path: str, manifest: Path) -> Path:
                      "read-exports.py ran in, or fix the path in the manifest.")
 
 
+def parse_map(text: str, default_tol: float) -> tuple:
+    """"field=COLUMN" or "field=COLUMN~0.005" -> (field, column, tolerance)."""
+    if "=" not in text:
+        raise SystemExit(f"--map {text!r}: use sourceField=SigmaColumn[~tolerance].")
+    field, col = text.split("=", 1)
+    tol = default_tol
+    if "~" in col:
+        col, t = col.rsplit("~", 1)
+        try:
+            tol = float(t)
+        except ValueError:
+            raise SystemExit(f"--map {text!r}: {t!r} is not a tolerance.")
+    return field, col, tol
+
+
+def select_rows(rows: list, where: list, sort: str, limit: int) -> list:
+    """The base rows after --where, --sort and --limit (stable sort; nulls last)."""
+    fields = {k for r in rows for k in r}
+
+    def known(f: str) -> str:
+        if f not in fields:
+            raise SystemExit(f"Field {f!r} is not in the source dataset. Fields: {', '.join(sorted(fields))}")
+        return f
+
+    for w in where:
+        if "=" not in w:
+            raise SystemExit(f"--where {w!r}: use field=value.")
+        f, v = w.split("=", 1)
+        known(f)
+        rows = [r for r in rows if str(r.get(f)).strip().casefold() == v.strip().casefold()]
+    if sort:
+        f, _, direction = sort.partition(":")
+        known(f)
+        if direction not in ("", "asc", "desc"):
+            raise SystemExit(f"--sort {sort!r}: use field, field:asc or field:desc.")
+        have = [r for r in rows if not is_empty(r.get(f))]
+        numeric = all(num(r[f]) is not None for r in have)
+        have.sort(key=lambda r: num(r[f]) if numeric else str(r[f]), reverse=direction == "desc")
+        rows = have + [r for r in rows if is_empty(r.get(f))]
+    if limit is not None:
+        if limit < 1:
+            raise SystemExit("--limit must be 1 or more.")
+        rows = rows[:limit]
+    if (where or limit) and not rows:
+        raise SystemExit("No source rows left after --where; nothing to compare.")
+    return rows
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--manifest", required=True)
@@ -72,9 +127,12 @@ def main() -> int:
     ap.add_argument("--actual", required=True)
     ap.add_argument("--key", required=True, action="append",
                     help="sourceField=SigmaColumn; repeat it (or comma-separate pairs) for a composite key")
-    ap.add_argument("--map", action="append", default=[], help="sourceField=SigmaColumn (repeatable)")
+    ap.add_argument("--map", action="append", default=[], help="sourceField=SigmaColumn[~tolerance] (repeatable)")
     ap.add_argument("--tolerance", type=float, default=0.0,
                     help="relative tolerance; default 0 = exact match (loosen only if the source rounded its numbers)")
+    ap.add_argument("--where", action="append", default=[], help="keep source rows where field=value (repeatable)")
+    ap.add_argument("--sort", help="sort the source rows: field[:desc] (use with --limit)")
+    ap.add_argument("--limit", type=int, help="keep the first N source rows after --where and --sort")
     args = ap.parse_args()
 
     mp = Path(args.manifest)
@@ -82,8 +140,11 @@ def main() -> int:
     src = aam.read_text(resolve_source(m["asset"]["source"]["path"], mp))
     datasets = aam.extract_datasets(src)
     if args.dataset not in datasets:
-        raise SystemExit(f"Dataset {args.dataset!r} not found. Available: {', '.join(datasets)}")
-    expected = datasets[args.dataset]
+        hint = ""
+        if re.search(r"\b(?:const|let|var)\s+" + re.escape(args.dataset) + r"\b", src):
+            hint = (" It is computed in the source: use its base dataset with --where, --sort and --limit.")
+        raise SystemExit(f"Dataset {args.dataset!r} not found. Available: {', '.join(datasets)}.{hint}")
+    expected = select_rows(datasets[args.dataset], args.where, args.sort, args.limit)
     actual = load_rows(Path(args.actual))
     keys = [p.split("=", 1) for k in args.key for p in k.split(",") if p.strip()]
     if any(len(k) != 2 for k in keys):
@@ -91,7 +152,7 @@ def main() -> int:
     src_key = lambda row: " | ".join(str(row.get(f)).strip().lower() for f, _ in keys)  # noqa: E731
     act_key = lambda row: " | ".join(str(row.get(c)).strip().lower() for _, c in keys)  # noqa: E731
     show_key = lambda row: " | ".join(str(row.get(f)) for f, _ in keys)  # noqa: E731
-    pairs = [x.split("=", 1) for x in args.map]
+    pairs = [parse_map(x, args.tolerance) for x in args.map]
     amap, dupes = {}, []
     for r in actual:
         k = act_key(r)
@@ -107,7 +168,7 @@ def main() -> int:
             rows.append((show_key(e), "missing in Sigma", "", "", ""))
             bad += 1
             continue
-        for sf, ac in pairs:
+        for sf, ac, tol in pairs:
             ev, av = num(e.get(sf)), num(a.get(ac))
             both_empty = is_empty(e.get(sf)) and is_empty(a.get(ac))
             if ev is None and av is None and not both_empty:
@@ -116,7 +177,7 @@ def main() -> int:
                 ok = ev.casefold() == av.casefold()
             else:
                 ok = both_empty or (ev is not None and av is not None
-                                    and abs(ev - av) <= max(args.tolerance * abs(ev), 1e-6))
+                                    and abs(ev - av) <= max(tol * abs(ev), 1e-6))
             bad += 0 if ok else 1
             rows.append((show_key(e), sf, ev, av, "match" if ok else "DIFF"))
     extra = set(amap) - {src_key(e) for e in expected}

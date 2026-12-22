@@ -212,16 +212,57 @@ def scan_sensitive(text: str) -> list[dict[str, Any]]:
     return findings
 
 
-def extract_tool_intents(text: str) -> list[dict[str, str]]:
+# Connector names that are also ordinary words ("sales teams", "linear trend", "text box").
+AMBIGUOUS_CONNECTORS = {"teams", "linear", "box", "notion", "outlook", "slack"}
+_SERVICE_NOUN = r"(?=[ -](?:connector|channels?|messages?|api|integration|mcp|dms?|workspace|calendar|inbox)\b)"
+_SENTENCE_START = re.compile(r"(?:^|[.!?:]\s+|\n)[\s\-*#>\"'`(\d.)]*$")
+_REFERENCE = re.compile(r"@(?:tool|dataSource)\([^)\n]*\)")
+_NEGATION = re.compile(r"\b(?:do not|don['\u2019]t|does not|never|cannot|can not|can['\u2019]t|must not|mustn['\u2019]t|"
+                       r"should not|shouldn['\u2019]t|not allowed to|without)\b(?P<rest>[^.;:,!?\n]*)$", re.I)
+_NEGATION_CANCELLED = re.compile(r"\b(?:unless|until|except|but|instead|forget|hesitate|fail)\b", re.I)
+
+
+def _is_negated(text: str, start: int) -> bool:
+    """True if a "do not / never / can't" in the same clause governs the match at start."""
+    m = _NEGATION.search(text[max(0, start - 120):start])
+    return bool(m) and not _NEGATION_CANCELLED.search(m.group("rest"))
+
+
+def _connector_mentions(name: str, text: str) -> list[int]:
+    """Start offsets where text means the product `name`. Letter/digit boundaries, so snake_case
+    tool names (create_jira_issue) count."""
+    word = r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])"
+    if name not in AMBIGUOUS_CONNECTORS:
+        return [m.start() for m in re.finditer(word, text, flags=re.I)]
+    hits = [m.start() for m in re.finditer(word + _SERVICE_NOUN, text, flags=re.I)]
+    hits += [m.start() for m in re.finditer(r"(?<=_)" + name + r"(?![A-Za-z0-9])|(?<![A-Za-z0-9])" + name + r"(?=_)",
+                                            text, flags=re.I)]
+    for m in re.finditer(r"(?<![A-Za-z0-9])" + name.capitalize() + r"(?![A-Za-z0-9])(?! Toolkit)", text):
+        # a capital inside a sentence is the product; at the start of one it may just be the word
+        if not _SENTENCE_START.search(text[max(0, m.start() - 40):m.start()]) or \
+                (name == "slack" and re.match(r" (?:the|a|an|me|them)\b", text[m.end():])):
+            hits.append(m.start())
+    return sorted(set(hits))
+
+
+def extract_tool_intents(text: str) -> list[dict[str, Any]]:
+    """Tools and services the instructions rely on. `negated: True` marks one that is only ever
+    ruled out ("never search the web"): still reword it, but it is not a gap."""
     out = []
-    low = text.lower()
+    text = _REFERENCE.sub(" ", text)  # ids inside @tool("jira-issues") are already Sigma tools
+
+    def add(intent: str, target: str, status: str, starts: list[int]) -> None:
+        if not starts:
+            return
+        item: dict[str, Any] = {"intent": intent, "sigma_target": target, "status": status}
+        if all(_is_negated(text, i) for i in starts):
+            item["negated"] = True
+        out.append(item)
+
     for intent, pat, target, status in TOOL_INTENTS:
-        if re.search(pat, text, flags=re.I):
-            out.append({"intent": intent, "sigma_target": target, "status": status})
+        add(intent, target, status, [m.start() for m in re.finditer(pat, text, flags=re.I)])
     for name in CONNECTOR_NAMES:
-        # letter/digit boundaries, so snake_case tool names (create_jira_issue) still count
-        if re.search(r"(?<![a-z0-9])" + re.escape(name) + r"(?![a-z0-9])", low):
-            out.append({"intent": f"connector:{name}", "sigma_target": "mcp-connector (admin registers)", "status": "review"})
+        add(f"connector:{name}", "mcp-connector (admin registers)", "review", _connector_mentions(name, text))
     return out
 
 
@@ -632,7 +673,13 @@ def assess_target(a: Asset, intents: list[dict[str, str]]) -> tuple[str, str, li
             gaps.append(g)
             fidelity = "partial" if fidelity == "direct" else fidelity
         tool_names = " ".join(str(t.get("name", "")) for t in a.tools).lower()
+        # a built-in tool with its own gap line already says this; don't repeat it for the instructions
+        covered = {{"web_browsing": "web_search", "websearch": "web_search", "graphicart": "image_generation"}
+                   .get(str(t.get("name")).lower(), str(t.get("name")).lower())
+                   for t in a.tools if t.get("status") == "gap" and t.get("protocol") == "builtin"}
         for i in intents:
+            if i.get("negated") or i["intent"] in covered:
+                continue
             if i["intent"].startswith("connector:"):
                 svc = i["intent"].split(":", 1)[1]
                 if svc not in tool_names:  # an attached MCP tool already has its own gap line
@@ -1302,6 +1349,7 @@ def read_paths(paths: list[str], workdir: str | None = None) -> list[dict[str, A
     wd = Path(workdir or tempfile.mkdtemp(prefix="aam-"))
     wd.mkdir(parents=True, exist_ok=True)
     manifests = []
+    seen: dict[tuple[str, str, str], int] = {}
     for p in paths:
         root = Path(p).resolve()
         for a in read_any(root, wd):
@@ -1313,8 +1361,19 @@ def read_paths(paths: list[str], workdir: str | None = None) -> list[dict[str, A
                 here = _platform_from_path(Path(a.origin or a.path), root)
                 if here not in ("agent-skills", "unknown"):
                     a.platform = here
+            # Ids hash the path inside the export (from the export folder's own name down), so
+            # moving an export keeps its ids. Same path twice in one run: number the repeats.
+            key = _relative_key(a, root)
+            seen[(a.platform, a.name, key)] = n = seen.get((a.platform, a.name, key), 0) + 1
+            a.id_key = key if n == 1 else f"{key}#{n}"
             manifests.append(a.to_manifest())
     return manifests
+
+
+def _relative_key(a: Asset, root: Path) -> str:
+    key = a.id_key or a.path
+    base = str(root.parent).rstrip(os.sep) + os.sep
+    return (key[len(base):] if key.startswith(base) else key).replace(os.sep, "/")
 
 
 PLATFORM_KEYS = (("chatgpt", "chatgpt-enterprise"), ("openai", "chatgpt-enterprise"), ("copilot", "microsoft-copilot"),

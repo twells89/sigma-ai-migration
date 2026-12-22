@@ -227,9 +227,10 @@ questions and removed tools.
 - **Bugs fixed:**
   - Connector names inside snake_case tool names (`create_jira_issue`) weren't detected.
   - A connector named only in the instructions left the asset `direct` with no gap.
-- **Open (minor):** the Copilot `TeamsMessages` reason says "knowledge pointer", which is wrong
-  for a messaging capability. Web search can also be listed twice, once as a tool and once from
-  the instructions.
+- **Checked, not a bug:** the run reported that the Copilot `TeamsMessages` reason ("knowledge
+  pointer") is wrong for a messaging capability. Microsoft's schema defines it as searching Teams
+  messages, so the reason is right.
+- **Open (minor):** web search can be listed twice, once as a tool and once from the instructions.
 - Calls: 30 agent calls out of a budget of 45, and 11 exports.
 
 **Cleanup:** 11 workbooks. The orchestrator holds the list with IDs; it isn't committed.

@@ -186,14 +186,11 @@ class Determinism(unittest.TestCase):
         self.assertEqual(len(a), len(b))
         self.assertEqual(sorted(strip(v) for v in a.values()), sorted(strip(v) for v in b.values()))
 
-    def test_ids_depend_on_folder_location_current_behaviour(self):
-        """Asset ids embed sha1(source path)[:6], so the same export in another folder gets new ids.
-
-        Documented here as current behaviour (not asserted stable by the docs); owner decision.
-        """
+    def test_ids_do_not_depend_on_folder_location(self):
+        """Round 2: ids hash the path inside the export, so the same export in another folder keeps its ids."""
         a, b = set(self.manifests("A1")), set(self.manifests("B1"))
-        a.discard("index.json"), b.discard("index.json")
-        self.assertEqual(len(a & b), 0, "ids unexpectedly identical across folders")
+        self.assertGreater(len(a), 100)
+        self.assertEqual(a, b)
 
     def test_bug_zip_asset_ids_depend_on_workdir(self):
         """aam.py:read_any hashes the unzip *destination* (inside --workdir), so asset ids of zip-sourced
